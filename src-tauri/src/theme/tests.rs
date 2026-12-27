@@ -31,6 +31,51 @@ mod tests {
     }
 
     #[test]
+    fn liquid_glass_rules_get_accessibility_media_fallbacks() {
+        let mut doc = ThemeDoc::default();
+        doc.token_overrides.insert(
+            "--oa-liquid-glass-enabled".into(),
+            "1".into(),
+        );
+        doc.token_overrides.insert(
+            "--oa-liquid-glass-solid-bg".into(),
+            "var(--fds-solid-background-base, #202020)".into(),
+        );
+        doc.rule_overrides.insert(
+            ".sidebar".into(),
+            "background-color: var(--oa-liquid-glass-tint-regular) !important;".into(),
+        );
+
+        let css = doc.emit_css();
+        assert!(
+            css.contains("@media (prefers-reduced-transparency: reduce), (prefers-contrast: more)"),
+            "azaltılmış saydamlık bloğu yok: {css}"
+        );
+        assert!(
+            css.contains("@media (forced-colors: active)"),
+            "forced-colors bloğu yok: {css}"
+        );
+        assert!(css.contains("--oa-liquid-glass-solid-bg"));
+        assert!(css.contains("CanvasText"));
+
+        // Kod editöründen geri okunurken @media blokları seçici gibi
+        // rule_overrides'a girmemeli; cam seçicisi korunmalı.
+        let parsed = parse_css(&css, &[".sidebar".into()], &doc);
+        assert!(parsed.rule_overrides.contains_key(".sidebar"));
+        assert!(
+            !parsed.rule_overrides.keys().any(|key| key.starts_with('@')),
+            "media bloğu seçici olarak sızdı: {:?}",
+            parsed.rule_overrides.keys().collect::<Vec<_>>()
+        );
+        // Yeniden emit edildiğinde aynı media blokları tekrar üretilmeli.
+        let emitted_again = parsed.emit_css();
+        assert_eq!(
+            emitted_again.matches("@media (forced-colors: active)").count(),
+            1
+        );
+    }
+
+    #[test]
     fn changed_accent_writes_seven_steps() {
         let doc = ThemeDoc {
             accent: [280.0, 80.0, 50.0],
@@ -795,5 +840,84 @@ body {
         );
     }
 
+    /// Canlı sitedeki yılbaşı accent tabanı varsayılan sayılmalı: editör
+    /// rampa yazmamalı, sitenin kendi beyaz/gri rampası önizlemede kalmalı.
+    #[test]
+    fn live_site_default_accent_writes_no_ramp() {
+        let xmas_ramp: Vec<String> = [
+            "191, 0%, 100%",
+            "199, 0%, 100%",
+            "205, 0%, 49%",
+            "206, 0%, 100%",
+            "209, 0%, 36%",
+            "215, 0%, 29%",
+            "226, 0%, 20%",
+        ]
+        .iter()
+        .map(|s| s.to_string())
+        .collect();
+        let doc = ThemeDoc {
+            accent: [206.0, 0.0, 100.0],
+            site_accent: Some([206.0, 0.0, 100.0]),
+            site_ramp: xmas_ramp.clone(),
+            site_new_year: true,
+            ..Default::default()
+        };
 
+        let css = doc.emit_css();
+        assert!(
+            !css.contains("--fds-accent-base"),
+            "varsayılan canlı accent site rampasını ezmemeli:\n{css}"
+        );
+        assert!(!css.contains("var(--fds-accent-default)"), "seçili-öğe kuralı yazılmamalı");
+        assert_eq!(doc.effective_ramp(), xmas_ramp);
+    }
+
+    /// Kullanıcı yılbaşında kendi vurgusunu seçtiğinde rampa yazılmalı ve
+    /// yönetilen blok sitenin yüksek özgüllüklü xmas kuralını yenmeli.
+    #[test]
+    fn custom_accent_overrides_xmas_selector_specificity() {
+        let doc = ThemeDoc {
+            accent: [280.0, 80.0, 50.0],
+            site_accent: Some([206.0, 0.0, 100.0]),
+            site_ramp: vec!["206, 0%, 100%".into(); 7],
+            site_new_year: true,
+            ..Default::default()
+        };
+
+        let css = doc.emit_css();
+        assert!(css.contains("--fds-accent-base: 280, 80%, 50%;"), "{css}");
+        assert!(
+            css.contains(":root:root:not(#oa-theme),"),
+            "xmas döneminde yönetilen blok güçlendirilmiş seçici kullanmalı:\n{css}"
+        );
+        // Türetilmiş rampa dönmeli, canlı sitenin xmas rampası değil.
+        let ramp = doc.effective_ramp();
+        assert_eq!(ramp[3], "280, 80%, 50%");
+    }
+
+    /// Canlı site tabanı kod editörü turunda (parse → emit) korunmalı.
+    #[test]
+    fn live_site_baseline_survives_parse_roundtrip() {
+        let doc = ThemeDoc {
+            accent: [206.0, 0.0, 100.0],
+            site_accent: Some([206.0, 0.0, 100.0]),
+            site_ramp: vec![
+                "191, 0%, 100%".into(),
+                "199, 0%, 100%".into(),
+                "205, 0%, 49%".into(),
+                "206, 0%, 100%".into(),
+                "209, 0%, 36%".into(),
+                "215, 0%, 29%".into(),
+                "226, 0%, 20%".into(),
+            ],
+            site_new_year: true,
+            ..Default::default()
+        };
+        let round = parse_css(&doc.emit_css(), &[], &doc);
+        assert_eq!(round.accent, [206.0, 0.0, 100.0]);
+        assert_eq!(round.site_accent, Some([206.0, 0.0, 100.0]));
+        assert_eq!(round.site_ramp, doc.site_ramp);
+        assert!(round.site_new_year);
+    }
 }

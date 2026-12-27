@@ -132,13 +132,19 @@
 		{ name: "Koyu", value: "dark" }
 	];
 
+	const newYearThemeItems = [
+		{ name: "Otomatik (mevsimsel)", value: "auto" },
+		{ name: "Açık", value: "on" },
+		{ name: "Kapalı", value: "off" }
+	];
+
 	// Editör sekmeleri artık Temel · Tümü · Kod. Ayar yalnızca "görsel mi kod
 	// mu" ikilisini tutuyor ve "visual" seçildiğinde editör Temel'de açılıyor;
 	// "Tümü" ayrı bir varsayılan olarak sunulmuyor çünkü tek tıklık bir geçiş
 	// için ayarların depolanan biçimini göçürmeye değmez.
 	const editModeItems = [
-		{ name: "Temel", value: "visual" },
-		{ name: "Kod", value: "code" }
+		{ name: "Hızlı", value: "visual" },
+		{ name: "CSS", value: "code" }
 	];
 
 	const updateChannelItems = [
@@ -215,6 +221,12 @@
 	$: routeSummary =
 		ROUTES.find((route) => route.path === settings.defaultPreviewPath)?.name ??
 		settings.defaultPreviewPath;
+	$: newYearSummary =
+		settings.newYearTheme === "on"
+			? "Her zaman açık"
+			: settings.newYearTheme === "off"
+				? "Kapalı"
+				: "Otomatik (mevsimsel)";
 	$: channelName =
 		settings.updateChannel === "beta"
 			? "Beta"
@@ -301,24 +313,6 @@
 								<ToggleSwitch bind:checked={settings.discordRpc} />
 							</div>
 						</div>
-
-						<div class="item">
-							<div class="item-text">
-								<TextBlock variant="body">Ne zaman görünsün</TextBlock>
-								<TextBlock variant="caption" class="text-secondary">
-									"Sadece düzenlerken" seçilirse ana ekranda, ayarlarda ve
-									hakkında ekranında aktivite tamamen kaldırılır.
-								</TextBlock>
-							</div>
-							<div class="expander-control">
-								<ComboBox
-									items={discordScopeItems}
-									bind:value={settings.discordRpcScope}
-									disabled={!settings.discordRpc}
-								/>
-							</div>
-						</div>
-
 						<div class="item">
 							<div class="item-text">
 								<TextBlock variant="body">Tema adını göster</TextBlock>
@@ -331,6 +325,22 @@
 								<TextBlock variant="body">{onOff(settings.discordRpcThemeName)}</TextBlock>
 								<ToggleSwitch
 									bind:checked={settings.discordRpcThemeName}
+									disabled={!settings.discordRpc}
+								/>
+							</div>
+						</div>
+												<div class="item">
+							<div class="item-text">
+								<TextBlock variant="body">Ne zaman görünsün</TextBlock>
+								<TextBlock variant="caption" class="text-secondary">
+									"Sadece düzenlerken" seçilirse ana ekranda, ayarlarda ve
+									hakkında ekranında aktivite tamamen kaldırılır.
+								</TextBlock>
+							</div>
+							<div class="expander-control">
+								<ComboBox
+									items={discordScopeItems}
+									bind:value={settings.discordRpcScope}
 									disabled={!settings.discordRpc}
 								/>
 							</div>
@@ -387,6 +397,19 @@
 									value={themeMode}
 									on:select={(e) => onThemeModeChange(e.detail.value)}
 								/>
+							</div>
+						</div>
+
+						<div class="item">
+							<div class="item-text">
+								<TextBlock variant="body">Yılbaşı teması</TextBlock>
+								<TextBlock variant="caption" class="text-secondary">
+									{newYearSummary}. 25 Aralık 21.00 ile 2 Ocak 00.00 arasında
+									uygulamayı karlı, çelenk süslemeli yılbaşı görünümüne büründürür.
+								</TextBlock>
+							</div>
+							<div class="expander-control">
+								<ComboBox items={newYearThemeItems} bind:value={settings.newYearTheme} />
 							</div>
 						</div>
 					</div>

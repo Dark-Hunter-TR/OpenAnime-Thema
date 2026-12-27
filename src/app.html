@@ -5,6 +5,55 @@
     <link rel="icon" href="%sveltekit.assets%/favicon.png" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>OpenAnime Tema Editörü</title>
+    <style>
+      /* openani.me'nin yılbaşı başlığıyla aynı font: Shantell Sans Variable.
+         Latin + Latin Extended (ı, ş, ğ, ç, ö, ü) alt kümeleri yerelden yüklenir. */
+      @font-face {
+        font-family: "Shantell Sans Variable";
+        font-style: normal;
+        font-display: swap;
+        font-weight: 300 800;
+        src: url("/fonts/ShantellSans-latin-ext.woff2") format("woff2-variations");
+        unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF,
+          U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020,
+          U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+      }
+      @font-face {
+        font-family: "Shantell Sans Variable";
+        font-style: normal;
+        font-display: swap;
+        font-weight: 300 800;
+        src: url("/fonts/ShantellSans-latin.woff2") format("woff2-variations");
+        unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC,
+          U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215,
+          U+FEFF, U+FFFD;
+      }
+    </style>
+    <script>
+      // Yılbaşı temasını ilk boyamadan ÖNCE uygula (openani.me'deki boot
+      // script'inin aynısı). Ayarlar okunamazsa "auto" kabul edilir.
+      (function () {
+        try {
+          var mode = "auto";
+          var raw = localStorage.getItem("oa-editor-settings");
+          if (raw) {
+            var parsed = JSON.parse(raw);
+            if (parsed && parsed.newYearTheme) mode = parsed.newYearTheme;
+          }
+          if (mode === "off") return;
+          if (mode === "on") {
+            document.documentElement.dataset.newYear = "";
+            return;
+          }
+          var now = Date.now();
+          var y = new Date(now).getUTCFullYear();
+          var active =
+            (now >= Date.UTC(y, 11, 25, 18, 0, 0) && now < Date.UTC(y + 1, 0, 1, 21, 0, 0)) ||
+            (now >= Date.UTC(y - 1, 11, 25, 18, 0, 0) && now < Date.UTC(y, 0, 1, 21, 0, 0));
+          if (active) document.documentElement.dataset.newYear = "";
+        } catch (e) {}
+      })();
+    </script>
     %sveltekit.head%
   </head>
   <body data-sveltekit-preload-data="hover">

@@ -7,11 +7,36 @@ use crate::theme::parse::{
 use crate::theme::color::{DEFAULT_ACCENT, RAMP_NAMES, derive_ramp, fmt_triplet, num};
 
 impl ThemeDoc {
-    fn accent_is_default(&self) -> bool {
+    /// Kullanıcı vurguyu değiştirdi mi?
+    ///
+    /// Karşılaştırma tabanı artık sabit kütüphane mavi değil, canlı siteden
+    /// okunan `site_accent` olabilir. Yılbaşında sitenin varsayılan vurgusu
+    /// beyazdır; `accent` bu tabana eşitken hiçbir rampa yazılmaz ve sitenin
+    /// kendi mevsimsel rampası geçerli kalır.
+    pub fn accent_is_default(&self) -> bool {
+        let base = self.site_accent.unwrap_or(DEFAULT_ACCENT);
         self.accent
             .iter()
-            .zip(DEFAULT_ACCENT.iter())
+            .zip(base.iter())
             .all(|(a, b)| (a - b).abs() < 0.001)
+    }
+
+    /// Panelin ve `apply_theme` yanıtının göstereceği yedi accent basamağı.
+    ///
+    /// Varsayılan durumda site rampası (varsa) aynen döner: yılbaşı gibi
+    /// basamakları tabandan türetilemeyen temalarda yanlış bir rampa
+    /// göstermemek için. Özel vurguda rampa tabandan yeniden türetilir.
+    pub fn effective_ramp(&self) -> Vec<String> {
+        if self.accent_is_default()
+            && self.site_ramp.len() == RAMP_NAMES.len()
+            && self.site_ramp.iter().all(|step| !step.trim().is_empty())
+        {
+            return self.site_ramp.clone();
+        }
+        derive_ramp(self.accent)
+            .iter()
+            .map(|step| fmt_triplet(*step))
+            .collect()
     }
 
     /// Kullanıcı vurgu kaydırıcısına GERÇEKTEN dokundu mu?
@@ -87,11 +112,18 @@ pub fn derived_token_value(name: &str, accent: crate::theme::color::Hsl) -> Opti
 /// yükseltme kullanıcının "Ham CSS" kaçış kapısını da zayıflatıyor (oraya
 /// yazılan sade bir `:root` kuralı artık bloğu ezemezdi) ve o bedeli yalnızca
 /// gerçekten gerektiği yerde ödüyoruz.
+///
+/// Yılbaşı istisnası: sitenin `:root[data-new-year]:not(:has(...))` kuralı
+/// (0,3,0) özgüllüğünde; eski `:root:root` (0,2,0) bile ona yeniliyordu.
+/// `site_new_year` doğruyken (veya içe aktarılan tema varsa) ID içeren
+/// güçlendirilmiş seçici kullanılıyor ki kullanıcının seçtiği vurgu önizlemede
+/// gerçekten görünsün. `:not(#oa-theme)` eşleşmeyi değiştirmez, yalnızca
+/// özgüllük ekler.
 fn token_block_selector(doc: &ThemeDoc) -> &'static str {
-    if !doc.has_imported() {
+    if !doc.has_imported() && !doc.site_new_year {
         ":root,\n.fds-theme-light,\n.fds-theme-dark {\n"
     } else {
-        ":root:root,\n:root:root.fds-theme-light,\n:root:root.fds-theme-dark {\n"
+        ":root:root:not(#oa-theme),\n:root:root:not(#oa-theme).fds-theme-light,\n:root:root:not(#oa-theme).fds-theme-dark {\n"
     }
 }
 
@@ -224,6 +256,45 @@ pub fn emit_css(doc: &ThemeDoc) -> String {
         css.push_str(&control_body(doc, body));
         css.push_str("\n}\n");
     }
+
+    // Liquid Glass erişilebilirlik fallback'i — CSS-only ortamlarda da (web,
+    // resmi OpenAnime istemcisi) çalışması için @media bloğu yönetilen CSS'e
+    // burada ekleniyor. Hangi seçicilerin cam yüzeyi olduğu kuralların
+    // `--oa-liquid-glass-*` token'larına başvurmasından anlaşılıyor; böylece
+    // frontend'deki hedef listesiyle Rust tarafı ayrı tutulmuyor.
+    let glass_selectors: Vec<String> = doc
+        .rule_overrides
+        .iter()
+        .filter(|(selector, body)| {
+            !selector.trim_start().starts_with('@') && body.contains("--oa-liquid-glass-")
+        })
+        .map(|(selector, _)| control_selector(doc, selector))
+        .collect();
+    if !glass_selectors.is_empty() {
+        let selectors = glass_selectors.join(",\n\t");
+        css.push_str("@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {\n\t");
+        css.push_str(&selectors);
+        css.push_str(" {\n");
+        css.push_str("\t\tbackground-color: var(--oa-liquid-glass-solid-bg, var(--fds-solid-background-base, #202020)) !important;\n");
+        css.push_str("\t\tbackground-image: none !important;\n");
+        css.push_str("\t\t-webkit-backdrop-filter: none !important;\n");
+        css.push_str("\t\tbackdrop-filter: none !important;\n");
+        css.push_str("\t\tborder-color: var(--oa-liquid-glass-edge, rgba(255, 255, 255, 0.25)) !important;\n");
+        css.push_str("\t\tbox-shadow: inset 0 1px 0 var(--oa-liquid-glass-specular, rgba(255, 255, 255, 0.4)), inset 0 0 0 1px var(--oa-liquid-glass-edge, rgba(255, 255, 255, 0.25)) !important;\n");
+        css.push_str("\t}\n}\n");
+
+        css.push_str("@media (forced-colors: active) {\n\t");
+        css.push_str(&selectors);
+        css.push_str(" {\n");
+        css.push_str("\t\tbackground-color: Canvas !important;\n");
+        css.push_str("\t\tbackground-image: none !important;\n");
+        css.push_str("\t\t-webkit-backdrop-filter: none !important;\n");
+        css.push_str("\t\tbackdrop-filter: none !important;\n");
+        css.push_str("\t\tborder-color: CanvasText !important;\n");
+        css.push_str("\t\tbox-shadow: none !important;\n");
+        css.push_str("\t}\n}\n");
+    }
+
     css.push_str(TOKENS_CLOSE);
     css.push('\n');
 

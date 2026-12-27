@@ -13,6 +13,8 @@ import {
 	BADGE_SELECTOR,
 	BADGE_TEXT_HIDE_SELECTOR,
 	BADGE_TEXT_SELECTOR,
+	ENHANCED_CARD_TEXT_SELECTOR,
+	ENHANCED_TEXT_SELECTOR,
 	LOGO_BADGE_SELECTOR,
 	LOGO_ICON_GUARD_SELECTOR,
 	LOGO_IMAGE_HIDE_SELECTOR,
@@ -426,6 +428,20 @@ test("rozet yazısı sitenin ölçüsüyle basılır", () => {
 	expect(body).toContain("font-size: 10px");
 	expect(body).toContain("font-weight: 600");
 	expect(body).toContain("text-transform: uppercase");
+	// #badge .text-block.type-caption küçük font ailesi + 16px satır yüksekliği
+	// kullanıyor; bunlar eksik olunca ::after gövde fontuna düşüyordu.
+	expect(body).toContain("font-family: var(--fds-font-family-small)");
+	expect(body).toContain("line-height: 16px");
+
+	// Kart şeridi ile detay hapı farklı ölçüler kullanır; tek stil ikisini de
+	// bozuyordu.
+	adv.badges.enhancedText = "4K";
+	const enhancedRules = buildAdvRules(adv);
+	expect(enhancedRules[ENHANCED_TEXT_SELECTOR]).toContain(
+		"font-size: var(--fds-caption-font-size)"
+	);
+	expect(enhancedRules[ENHANCED_CARD_TEXT_SELECTOR]).toContain("font-weight: 600");
+	expect(enhancedRules[ENHANCED_CARD_TEXT_SELECTOR]).toContain("line-height: 16px");
 });
 
 /**

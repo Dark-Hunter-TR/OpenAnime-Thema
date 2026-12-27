@@ -86,3 +86,14 @@ test("Discord ayarları tur atar", () => {
 	expect(loaded.discordRpcScope).toBe("editor");
 	expect(loaded.discordRpcThemeName).toBe(false);
 });
+
+test("yılbaşı teması tercihi saklanır, eski kayıtlarda otomatik başlar", () => {
+	expect(DEFAULT_SETTINGS.newYearTheme).toBe("auto");
+
+	saveSettings({ ...DEFAULT_SETTINGS, newYearTheme: "off" });
+	expect(loadSettings().newYearTheme).toBe("off");
+
+	// Yeni alan eklenmeden önce kaydedilmiş v2 bir kayıt: varsayılan "auto".
+	store.set(KEY, JSON.stringify({ version: 2, appTheme: "dark" }));
+	expect(loadSettings().newYearTheme).toBe("auto");
+});

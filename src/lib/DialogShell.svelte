@@ -1,14 +1,17 @@
 <script lang="ts">
 	/**
-	 * Sitenin `content-dialog` şablonunu kullanan, banner + logo + Setsuki
-	 * maskotlu ortak diyalog kabuğu.
+	 * Sitenin `content-dialog` şablonunu kullanan, banner + logo ortak diyalog
+	 * kabuğu.
 	 *
 	 * `AboutDialog.svelte` ile `UpdateDialog.svelte` bilerek AYNI bileşeni
 	 * kullanıyor — ikisi de görsel olarak aynı "kart" üzerine kurulu, yalnızca
-	 * başlık/alt başlık ve `#content` içeriği değişiyor. Kapatma düğmesinin
-	 * animasyon senkronizasyon düzeltmesi (bkz. aşağıdaki `transition:scale`
-	 * notu) ve maskot seçimi burada tek yerde yaşadığı için iki diyalog da
-	 * otomatik olarak aynı davranışı miras alıyor.
+	 * başlık/alt başlık ve `#content` içeriği değişiyor.
+	 *
+	 * Setsuki artık ayrı bir katman değil: openani.me'nin güncel
+	 * `about-banner-base.png` (ve yılbaşında `xmas/about-banner.webp`) banner'ı
+	 * karakteri kendi içinde taşıyor. Eski sürümdeki rastgele 7'li maskot
+	 * havuzu bu yüzden kaldırıldı — yeni banner'ın üstüne ikinci bir Setsuki
+	 * bindiriyor ve sitenin güncel görünümünden sapıyordu.
 	 */
 	import { fade, scale } from "svelte/transition";
 	import { circOut } from "svelte/easing";
@@ -20,30 +23,6 @@
 	/** Kapalıyken arka plana tıklama / Escape / X düğmesi devre dışı kalır —
 	 * ör. bir indirme sürerken yanlışlıkla diyaloğu kapatmayı önlemek için. */
 	export let closable = true;
-
-	// openani.me orijinal Setsuki havuzu ve ağırlık algoritması (1:1 analiz sonucu)
-	const setsukiNames = [
-		"sitting",
-		"standing",
-		"jumping",
-		"leaning",
-		"straight-on",
-		"looking-down",
-		"pajamas"
-	];
-	const setsukiWeights = [16, 16, 16, 16, 16, 16, 4];
-
-	function getWeightedRandomSetsuki(): string {
-		const pool = setsukiWeights.flatMap((weight, index) => Array(weight).fill(index));
-		const selectedIndex = pool.sort(() => Math.random() - 0.5)[0];
-		return `/setsuki/${setsukiNames[selectedIndex]}.png`;
-	}
-
-	let currentMascot = `/setsuki/${setsukiNames[0]}.png`;
-
-	$: if (open) {
-		currentMascot = getWeightedRandomSetsuki();
-	}
 
 	function requestClose() {
 		if (closable) onClose();
@@ -103,9 +82,6 @@
 								<h4 class="text-block type-subtitle svelte-9tjxrp">{title}</h4>
 								<span class="text-block type-caption text-tertiary svelte-9tjxrp">{subtitle}</span>
 							</div>
-						</div>
-						<div class="image-wrapper no-select loaded svelte-zi2j2b" id="setsuki">
-							<img alt="Setsuki" src={currentMascot} class="svelte-zi2j2b" />
 						</div>
 					</div>
 
@@ -189,13 +165,40 @@
 		display: flex;
 		justify-content: space-between;
 		align-items: center;
-		background-image: url("/about-banner-base.png");
+		/* openani.me'nin canlı CSS'indeki gibi: yılbaşında `--about-banner`
+		   değişkeni xmas afişine dönüyor. */
+		background-image: var(--about-banner, url("/about-banner-base.png"));
 		background-size: cover;
 		background-position: center;
 		border-top-left-radius: var(--fds-overlay-corner-radius, 8px);
 		border-top-right-radius: var(--fds-overlay-corner-radius, 8px);
 		height: 10rem;
 		overflow: hidden;
+	}
+
+	/* Yılbaşı şeridi: banner'ın altında ince kırmızı/altın/yeşil çizgi. */
+	#main::after {
+		content: "";
+		position: absolute;
+		left: 0;
+		right: 0;
+		bottom: 0;
+		height: 3px;
+		background: linear-gradient(
+			90deg,
+			transparent 0%,
+			var(--fds-christmas-gold, #f4c95d) 22%,
+			var(--fds-christmas-dark, #bd3240) 50%,
+			var(--fds-christmas-green, #1f9d63) 78%,
+			transparent 100%
+		);
+		opacity: 0;
+		transition: opacity var(--fds-control-fast-duration, 0.15s) ease;
+		pointer-events: none;
+	}
+
+	:global(html[data-new-year]) #main::after {
+		opacity: 1;
 	}
 
 	#card {
@@ -243,42 +246,26 @@
 		text-shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
 	}
 
-	#setsuki {
-		position: absolute;
-		right: 16px;
-		bottom: 0;
-		height: 100%;
-		aspect-ratio: 1;
-		object-fit: contain;
-		user-select: none;
-		pointer-events: none;
-		filter: drop-shadow(0 0 0.5rem hsla(0, 0%, 0%, 0.25));
-		z-index: 1;
-	}
-
-	#setsuki img {
-		height: 100%;
-		width: auto;
-		object-fit: contain;
-	}
-
 	#content {
 		padding: 24px;
 		display: flex;
 		flex-direction: column;
-		gap: 8px;
+		gap: 10px;
+		max-height: min(62vh, 520px);
+		overflow-y: auto;
 	}
 
-	#content :global(h4) {
+	#content :global(h4),
+	#content :global(.type-subtitle) {
 		margin: 0;
-		font-size: 18px;
+		font-size: 17px;
 		font-weight: 600;
 		color: var(--fds-text-primary, #ffffff);
 	}
 
-	#content :global(span) {
+	#content :global(.type-body) {
 		font-size: 13px;
-		line-height: 1.5;
+		line-height: 1.55;
 		color: var(--fds-text-tertiary, rgba(255, 255, 255, 0.54));
 	}
 
@@ -286,7 +273,8 @@
 		border: none;
 		border-top: 1px solid var(--fds-divider-stroke-default, rgba(255, 255, 255, 0.08));
 		height: 1px;
-		margin: 1rem 0;
+		margin: 0.5rem 0;
+		width: 100%;
 	}
 
 	#content :global(#buttons) {

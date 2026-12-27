@@ -4,7 +4,11 @@
 		Button,
 		ComboBox,
 		ContentDialog,
+		Flyout,
 		IconButton,
+		MenuFlyout,
+		MenuFlyoutDivider,
+		MenuFlyoutItem,
 		SegmentedControlButton,
 		Slider,
 		TextArea,
@@ -39,6 +43,8 @@
 	import TitleBar from "$lib/TitleBar.svelte";
 	import { setPresenceEnabled, updatePresence } from "$lib/discord";
 	import { installEasterEgg } from "$lib/easterEgg";
+	import { applyNewYearTheme } from "$lib/newYear";
+	import Snowfall from "$lib/Snowfall.svelte";
 	import type { NavId } from "$lib/nav";
 	import {
 		DEFAULT_SETTINGS,
@@ -74,9 +80,24 @@
 	} from "$lib/advancedBuild";
 	import { extractUrl, mergeRuleOverrides, resolveLength } from "$lib/cssDecls";
 	import { SITE_DEFAULTS, seedColor, seedColors } from "$lib/defaults";
+	import {
+		LIVE_TOKEN_NAMES,
+		fetchLiveThemeSnapshot,
+		isDocAccentSiteDefault,
+		normalizeLiveThemeSnapshot,
+		reconcileDocWithLive,
+		type LiveThemeData
+	} from "$lib/liveTheme";
 	import { STARTER_MARKER, starterTemplate } from "$lib/starter";
 	import {
+		LIQUID_GLASS_TARGET_GROUPS,
+		buildLiquidGlassScript,
+		liquidGlassRuleSelector
+	} from "$lib/liquidGlass";
+	import {
+		DEFAULT_ACCENT,
 		applyCssText,
+		applyLiquidGlassScript,
 		applyTheme,
 		debounce,
 		defaultDoc,
@@ -125,6 +146,7 @@
 	import {
 		BUTTON_TEXT_SELECTOR,
 		BUTTON_TOKENS,
+		DEFAULT_ACCENT_RAMP,
 		DURATION_TOKENS,
 		EASINGS,
 		EASING_TOKEN,
@@ -188,24 +210,23 @@
 	let copied = false;
 	let lastPushed = "";
 
+	// Liquid Glass: önizlemeye uygulanan son betik ve bekleyen debounce.
+	let lastGlassScript = "";
+	let glassScriptTimer: ReturnType<typeof setTimeout> | null = null;
+	let glassScriptCopied = false;
+	let glassScriptStatus = "";
+	let glassCopyTimer: ReturnType<typeof setTimeout> | null = null;
+
 	/**
 	 * Editör panelinin sekmesi.
 	 *
-	 * Önceden İKİ ayrı anahtar vardı: Görsel/Kod ve onun altında altı kategori
-	 * (Renkler · Şekil · Efekt · Medya · Bileşen · Gelişmiş). O bölme üç ayrı
-	 * sorun üretiyordu: "Bileşen" sekmesi hiçbir bölüm içermiyordu (boş açılıyordu),
-	 * "Şekil" ve "Efekt" tek bir bölüm için birer sekme harcıyordu, "Gelişmiş" ise
-	 * geri kalan on üç bölümün toplandığı bir çekmeceye dönüşmüştü. Üstelik altı
-	 * sekme panele sığmadığı için şeridin iki yanına kaydırma okları koymak
-	 * gerekmişti.
+	 * Arayüzde sade adlarla görünür (Hızlı / Gelişmiş / CSS), kayıtlı projeler
+	 * ve mevcut kod yolları bozulmasın diye iç değerler `basic/all/code` kalır.
 	 *
-	 * Yerine tek bir anahtar geldi ve sekmeler kullanıcının niyetine göre
-	 * ayrıldı, CSS kavramlarına göre değil:
-	 *
-	 *   Temel — en çok istenen beş ayar. Teknik bilgisi olmayan biri buraya
-	 *           girip işini bitirebilmeli.
-	 *   Tümü  — bütün bölümler, gruplandırılmış tek akış.
-	 *   Kod   — CSS metni.
+	 *   Hızlı    — en çok istenen beş ayar; teknik bilgisi olmayan biri buraya
+	 *              girip işini bitirebilmeli.
+	 *   Gelişmiş — bütün bölümler, gruplandırılmış + aranabilir tek akış.
+	 *   CSS      — kod editörü.
 	 */
 	let editorTab: "basic" | "all" | "code" = "basic";
 
@@ -221,17 +242,58 @@
 	const tabFromMode = (mode: "visual" | "code") => (mode === "code" ? "code" : "basic");
 
 	/**
-	 * "Temel" sekmesinde görünen bölümler.
+	 * "Hızlı" sekmesinde görünen bölümler.
 	 *
 	 * Beşi de "temayı açan biri ilk olarak neyi değiştirmek ister" sorusunun
 	 * karşılığı: rengi, arka planı, logoyu, köşeleri, yazı tipini. Liste burada
 	 * duruyor çünkü hem bu dosyanın kendi bölümlerini (vurgu, köşe) hem de
 	 * `AdvancedSections`'ınkileri (arka plan, logo, yazı tipi) kapsıyor.
 	 */
-	const BASIC_SECTIONS = ["accent", "bg", "logo", "radius", "typo"];
+	const BASIC_SECTIONS = ["accent", "glass", "bg", "logo", "radius", "typo"];
+
+	/** Gelişmiş sekmesindeki arama için bölüm başlıkları + eş anlamlılar. */
+	const SECTION_SEARCH_TERMS: Record<string, string> = {
+		accent: "vurgu renk accent palet renk tonu doygunluk ışıklılık",
+		glass: "liquid glass cam glassmorphism kırılma refraction blur saydamlık efekt",
+		text: "yazı metin renkleri odak focus",
+		surface: "sayfa arka planı yüzey zemin katman yüzeyler",
+		typo: "yazı tipi font tipografi boyut",
+		bg: "arka plan görseli wallpaper resim",
+		logo: "logo site adı marka başlık",
+		mascot: "setsuki maskot karakter",
+		avatar: "profil fotoğrafı avatar",
+		cards: "kartlar kart gölge parıltı köşe",
+		banner: "ana sayfa üst bölümü banner slider ilerleme",
+		sidebar: "kenar çubuğu menü sidebar gezinme",
+		player: "video oynatıcı player altyazı kontrol",
+		comments: "yorumlar yorum",
+		badges: "rozetler rozet badge next-gen",
+		scrollbar: "kaydırma çubuğu scrollbar",
+		radius: "köşe yumuşaklığı yuvarlaklık radius",
+		motion: "hareket geçişler animasyon süre easing",
+		buttons: "düğme buton renkleri",
+		hover: "fare üzerindeyken hover etkileşim",
+		links: "bağlantılar link hyperlink",
+		system: "uyarı ve bildirim sistem durum renkleri",
+		raw: "ham css kod"
+	};
+	const ALL_SECTION_KEYS = Object.keys(SECTION_SEARCH_TERMS);
+
+	let sectionQuery = "";
+
+	function matchesSectionQuery(section: string): boolean {
+		const query = sectionQuery.trim().toLocaleLowerCase("tr");
+		if (!query) return true;
+		const terms = `${section} ${SECTION_SEARCH_TERMS[section] ?? ""}`.toLocaleLowerCase("tr");
+		return terms.includes(query);
+	}
 
 	$: showSection = (section: string) =>
-		editorTab === "all" || BASIC_SECTIONS.includes(section);
+		editorTab === "all"
+			? matchesSectionQuery(section)
+			: editorTab === "basic" && BASIC_SECTIONS.includes(section);
+
+	$: hasVisibleSection = ALL_SECTION_KEYS.some((key) => showSection(key));
 
 
 	// --- Üst düzey görünüm ---------------------------------------------------
@@ -297,6 +359,48 @@
 	let projectSource: string | null = null;
 	/** Ana ekrandaki kart için kapak görseli — yalnızca ana ekranın "⋮" menüsünden değişir. */
 	let coverImage: string | null = null;
+
+	// --- Editör başlığı: proje adı yerinde düzenleme ------------------------
+	let editingTitle = false;
+	let titleDraft = "";
+	let titleInput: HTMLInputElement | null = null;
+
+	async function startTitleEdit() {
+		titleDraft = projectName;
+		editingTitle = true;
+		await tick();
+		titleInput?.focus();
+		titleInput?.select();
+	}
+
+	function cancelTitleEdit() {
+		editingTitle = false;
+		titleDraft = projectName;
+	}
+
+	async function commitTitleEdit() {
+		if (!editingTitle) return;
+		const next = titleDraft.trim();
+		editingTitle = false;
+		if (!next || next === projectName) {
+			titleDraft = projectName;
+			return;
+		}
+		projectName = next;
+		// Kayıtlı bir projede ad değişikliği hemen diske de yansısın. Yeni
+		// projede ilk kayıt zaten adı soracağı için burada sadece başlık kalır.
+		if (projectId) await persistProject();
+	}
+
+	function onTitleKeydown(event: KeyboardEvent) {
+		if (isEnter(event)) {
+			event.preventDefault();
+			(titleInput as HTMLElement | null)?.blur();
+		} else if (event.key === "Escape") {
+			event.preventDefault();
+			cancelTitleEdit();
+		}
+	}
 	/**
 	 * Editör'de o an gösterilecek bir tema var mı.
 	 *
@@ -351,16 +455,31 @@
 	// Bu değişken mod butonlarından ve adoptDoc'tan elle güncelleniyor.
 	let seedMode = "dark";
 
+	// --- Canlı site token'ları -----------------------------------------------
+	// Renk varsayılanları katalogdaki derleme anı değerleri DEĞİL, önizlemede
+	// açık olan openani.me'nin o anki computed token'larıdır (bkz. liveTheme.ts).
+	// Yılbaşı gibi dönemsel kurallar böylece panele kendiliğinden yansır.
+	let liveSite: LiveThemeData | null = null;
+	let liveTokens: Record<string, string> | undefined = undefined;
+	let liveSiteSignature = "";
+	let liveFetching = false;
+	let livePollTimer: ReturnType<typeof setInterval> | null = null;
+
+	$: liveTokens = liveSite?.tokens;
+
 	// Bölüm KAPALIYKEN varsayılanları tazele. Açıkken dokunmuyoruz, yoksa
 	// kullanıcının girdiği değerler mod değişiminde silinirdi.
-	$: if (!hoverEnabled) hoverColors = seedColors(HOVER_TOKENS, seedMode, ramp);
-	$: if (!buttonsEnabled) buttonColors = seedColors(BUTTON_TOKENS, seedMode, ramp);
+	$: if (!hoverEnabled) hoverColors = seedColors(HOVER_TOKENS, seedMode, ramp, liveTokens);
+	$: if (!buttonsEnabled) buttonColors = seedColors(BUTTON_TOKENS, seedMode, ramp, liveTokens);
 	$: if (!buttonsEnabled) {
-		buttonTextHex = seedColor("--fds-text-primary", seedMode, ramp).hex;
+		buttonTextHex = seedColor("--fds-text-primary", seedMode, ramp, 100, liveTokens).hex;
 	}
 
 	function setMode(mode: "system" | "light" | "dark") {
 		doc.mode = mode;
+		// Mod değişimi site kök sınıfını da değiştirir; computed token'lar yeni
+		// kipten okunsun diye kısa bir gecikmeyle anlık görüntüyü tazele.
+		setTimeout(refreshLiveTheme, 100);
 	}
 
 	let motionEnabled = false;
@@ -369,7 +488,7 @@
 
 	// Gelişmiş bölümler. Logo dahil hepsi buradan geçiyor;
 	// çıktıları aşağıda mevcut haritalara katılıyor.
-	let adv: AdvState = defaultAdv(seedMode, ramp);
+	let adv: AdvState = defaultAdv(seedMode, ramp, liveTokens);
 
 	/**
 	 * Sıfırlamanın TABANI: düzenlenen şeyin "orijinali".
@@ -387,7 +506,50 @@
 	 */
 	let advBaseline: AdvState | null = null;
 
-	$: advBaselineOrSite = advBaseline ?? defaultAdv(seedMode, ramp);
+	$: advBaselineOrSite = advBaseline ?? defaultAdv(seedMode, ramp, liveTokens);
+
+	/**
+	 * Preview'deki sitenin güncel token anlık görüntüsünü alır ve dokümana işler.
+	 *
+	 * Sessiz hata: önizleme henüz yüklenmediyse ya da sayfa geçişi sürüyorsa
+	 * çağrı başarısız olabilir; kullanıcıya hata basmak yerine bir sonraki
+	 * yoklama turu yeniden denenir.
+	 */
+	async function refreshLiveTheme() {
+		if (liveFetching) return;
+		liveFetching = true;
+		try {
+			const raw = await fetchLiveThemeSnapshot(LIVE_TOKEN_NAMES);
+			if (!raw?.ready) return;
+			const live = normalizeLiveThemeSnapshot(raw);
+			if (Object.keys(live.tokens).length === 0) return;
+			const signature = JSON.stringify({
+				tokens: live.tokens,
+				ramp: live.ramp,
+				accent: live.accent,
+				newYear: live.newYear,
+				mode: live.mode
+			});
+			if (signature === liveSiteSignature) return;
+			liveSiteSignature = signature;
+			liveSite = live;
+
+			const result = reconcileDocWithLive(doc, live);
+			if (result.doc !== doc) doc = result.doc;
+			if (result.wasSiteDefault) {
+				if (result.accentChanged) {
+					accentH = result.doc.accent[0];
+					accentS = result.doc.accent[1];
+					accentL = result.doc.accent[2];
+				}
+				if (live.ramp.length === 7) ramp = [...live.ramp];
+			}
+		} catch {
+			// Önizleme hazır değil; sonraki tur dener.
+		} finally {
+			liveFetching = false;
+		}
+	}
 
 	/** İçe aktarma sonrası tabanı, o anki kontrol durumundan sabitler. */
 	function captureBaseline() {
@@ -530,6 +692,37 @@
 	 * sıfırlama tam olarak bunu yapmak zorunda — yoksa kontroller sıfırlanır,
 	 * editördeki metin eski hâlinde kalır ve iki mod birbirinden ayrışır.
 	 */
+	async function applyGlassScriptNow(script: string): Promise<boolean> {
+		if (glassScriptTimer) {
+			clearTimeout(glassScriptTimer);
+			glassScriptTimer = null;
+		}
+		const previous = lastGlassScript;
+		lastGlassScript = script;
+		try {
+			await applyLiquidGlassScript(script);
+			return true;
+		} catch (e) {
+			// Uygulanamadıysa bir sonraki push aynı betiği yeniden denesin.
+			if (lastGlassScript === script) lastGlassScript = previous;
+			error = String(e);
+			return false;
+		}
+	}
+
+	function scheduleGlassScript(script: string) {
+		if (glassScriptTimer) clearTimeout(glassScriptTimer);
+		glassScriptTimer = setTimeout(() => {
+			glassScriptTimer = null;
+			const previous = lastGlassScript;
+			lastGlassScript = script;
+			applyLiquidGlassScript(script).catch((e) => {
+				if (lastGlassScript === script) lastGlassScript = previous;
+				error = String(e);
+			});
+		}, 140);
+	}
+
 	async function push(forceText = false) {
 		try {
 			const result = await applyTheme(doc);
@@ -537,7 +730,18 @@
 			ramp = result.ramp;
 			// Kullanıcı o an kod editöründe yazıyorsa metnini ezme.
 			if (editMode === "visual" || forceText) cssText = result.css;
-			error = "";
+			// Liquid Glass betiği yalnızca cam ayarları değişince yeniden
+			// gönderilir; her accent slider'ında motoru yeniden kurmayalım.
+			const glassScript = buildLiquidGlassScript(adv.glass);
+			let glassOk = true;
+			if (forceText) {
+				if (glassScript !== lastGlassScript || glassScriptTimer) {
+					glassOk = await applyGlassScriptNow(glassScript);
+				}
+			} else if (glassScript !== lastGlassScript) {
+				scheduleGlassScript(glassScript);
+			}
+			if (glassOk) error = "";
 		} catch (e) {
 			error = String(e);
 		}
@@ -896,6 +1100,45 @@
 			}
 		}
 
+		// Liquid Glass — token'lar varsa bölümü aç ve değerleri geri oku.
+		// Hedef yüzeyler kural gövdelerinden çıkarılıyor: token'lar global
+		// olduğu için hangi gruplara cam uygulandığı ancak kurallardan belli olur.
+		const glassTint = fromCssColor(seededTokens["--oa-liquid-glass-tint"] ?? "");
+		if (seededTokens["--oa-liquid-glass-enabled"] !== undefined || glassTint) {
+			const glassNumber = (token: string, fallback: number) => {
+				const value = parseFloat(seededTokens[token] ?? "");
+				return Number.isFinite(value) ? value : fallback;
+			};
+			const glassSpecular = fromCssColor(seededTokens["--oa-liquid-glass-specular"] ?? "");
+			const glassDim = fromCssColor(seededTokens["--oa-liquid-glass-dim"] ?? "");
+			const glassTargets = { ...adv.glass.targets };
+			for (const target of LIQUID_GLASS_TARGET_GROUPS) {
+				// Kurallar `--oa-liquid-glass-*` token'larına başvurur; kart/sidebar
+				// gibi başka bölümlerle birleşen gövdede de cam kuralı böyle bulunur.
+				glassTargets[target.id] =
+					next.ruleOverrides[liquidGlassRuleSelector(target)]?.includes(
+						"--oa-liquid-glass-"
+					) ?? false;
+			}
+			const glassLens = seededTokens["--oa-liquid-glass-lens"];
+			adv.glass = {
+				...adv.glass,
+				on: true,
+				solid: seededTokens["--oa-liquid-glass-solid"] === "1",
+				lens: glassLens === undefined ? adv.glass.lens : glassLens === "1",
+				tint: glassTint ? { hex: glassTint.hex, alpha: glassTint.alpha } : adv.glass.tint,
+				dim: glassDim ? glassDim.alpha : adv.glass.dim,
+				blur: glassNumber("--oa-liquid-glass-blur", adv.glass.blur),
+				saturate: glassNumber("--oa-liquid-glass-saturate", adv.glass.saturate),
+				refract: glassNumber("--oa-liquid-glass-refract-scale", adv.glass.refract),
+				bezel: glassNumber("--oa-liquid-glass-bezel", adv.glass.bezel),
+				specular: glassSpecular ? glassSpecular.alpha : adv.glass.specular,
+				targets: glassTargets
+			};
+		} else if (adv.glass.on) {
+			adv.glass = { ...adv.glass, on: false };
+		}
+
 		adv = adv;
 
 		seedMode = next.mode;
@@ -972,6 +1215,8 @@
 		if (!clean) return;
 		currentPath = clean.startsWith("/") ? clean : `/${clean}`;
 		previewNavigate(SITE_ORIGIN + currentPath).catch((e) => (error = String(e)));
+		// Yeni sayfanın kendi mevsimsel/temasal token'ları yüklenince okunsun.
+		setTimeout(refreshLiveTheme, 700);
 	}
 
 	function onRouteSelect(event: CustomEvent<{ value: string }>) {
@@ -998,6 +1243,7 @@
 		try {
 			await previewReload();
 			error = "";
+			setTimeout(refreshLiveTheme, 700);
 		} catch (e) {
 			error = String(e);
 		} finally {
@@ -1016,6 +1262,7 @@
 			await previewClearData();
 			currentPath = settings.defaultPreviewPath;
 			await refreshLoginState();
+			setTimeout(refreshLiveTheme, 700);
 			previewClearedStatus = "Temizlendi.";
 		} catch (e) {
 			error = String(e);
@@ -1109,6 +1356,46 @@
 		}
 	}
 
+	/** Başlıktaki ⋮ menüsünden çağrılan "CSS olarak kaydet…" eylemi. */
+	async function saveCssExport() {
+		await saveExternal(true);
+		if (fileStatus) {
+			projectStatus = adv.glass.on
+				? `${fileStatus} — gerçek Liquid Glass kırılması için JS betiğini de OpenAnime Desktops'a ekleyin.`
+				: fileStatus;
+		}
+	}
+
+	/** Liquid Glass kırılma betiğini panoya kopyalar. */
+	async function copyGlassScript() {
+		try {
+			await navigator.clipboard.writeText(buildLiquidGlassScript(adv.glass));
+			glassScriptCopied = true;
+			glassScriptStatus = "Betik panoya kopyalandı.";
+			if (glassCopyTimer) clearTimeout(glassCopyTimer);
+			glassCopyTimer = setTimeout(() => (glassScriptCopied = false), 1800);
+		} catch (e) {
+			glassScriptStatus = `Betik kopyalanamadı: ${e}`;
+		}
+	}
+
+	/** Liquid Glass betiğini OpenAnime Desktops için .js dosyası olarak yazar. */
+	async function saveGlassScript() {
+		try {
+			const safeName = (projectName || "tema").replace(/[\\/:*?"<>|]+/g, "-").trim() || "tema";
+			const chosen = await saveDialog({
+				defaultPath: `${safeName}-liquid-glass.js`,
+				filters: [{ name: "JavaScript", extensions: ["js"] }]
+			});
+			if (typeof chosen !== "string") return;
+			await writeCssFile(chosen, buildLiquidGlassScript(adv.glass));
+			glassScriptStatus = `${chosen} kaydedildi.`;
+			error = "";
+		} catch (e) {
+			glassScriptStatus = `Betik kaydedilemedi: ${e}`;
+		}
+	}
+
 	function closeExternal() {
 		externalPath = null;
 		externalDirty = false;
@@ -1188,9 +1475,9 @@
 		];
 	}
 
-	let accentH = 206;
-	let accentS = 100;
-	let accentL = 42;
+	let accentH = DEFAULT_ACCENT[0];
+	let accentS = DEFAULT_ACCENT[1];
+	let accentL = DEFAULT_ACCENT[2];
 
 	function extractSliderVal(e: any): number {
 		if (typeof e?.detail === "number") return e.detail;
@@ -1208,6 +1495,39 @@
 
 	$: accentHex = hslToHex(doc.accent);
 
+	// Yeni vurgu bölümünün görünüm durumu. Renk seçici artık panelde sürekli
+	// açık durmuyor (Flyout içinde); HSL/RGB ince ayarı da isteğe bağlı açılır.
+	let accentPickerOpen = false;
+	let accentAdvanced = false;
+	let hexEditing = false;
+	let hexDraft = "#ffffff";
+
+	$: if (!hexEditing) hexDraft = accentHex;
+	$: accentRgb = hexToRgb(accentHex) ?? ([255, 255, 255] as [number, number, number]);
+	$: accentLuminance = (accentRgb[0] * 0.299 + accentRgb[1] * 0.587 + accentRgb[2] * 0.114) / 255;
+	$: accentOnColor = accentLuminance > 0.62 ? "#111111" : "#ffffff";
+	$: accentIsSiteDefault = isDocAccentSiteDefault(doc);
+	$: accentDisplayRamp = RAMP_NAMES.map(
+		(_, i) => ramp[i] ?? DEFAULT_ACCENT_RAMP[i] ?? `${DEFAULT_ACCENT[0]}, ${DEFAULT_ACCENT[1]}%, ${DEFAULT_ACCENT[2]}%`
+	);
+	$: liveThemeBadge = liveSite
+		? liveSite.newYear
+			? "Canlı site · Yılbaşı"
+			: liveSite.mode === "light"
+				? "Canlı site · Açık"
+				: "Canlı site · Koyu"
+		: "Site varsayılanı";
+	$: accentFineSummary = `H ${Math.round(accentH)}° · S ${Math.round(accentS)}% · L ${Math.round(accentL)}%`;
+
+	// "Varsayılan" paleti statik mavi değil, sitenin o anki canlı accent'i.
+	// Özel vurgudan varsayılana dönmek isteyen kullanıcı da böylece yılbaşında
+	// beyaz/gri site vurgusuna döner.
+	$: accentPresets = PRESETS.map((preset, i) =>
+		i === 0 && liveSite?.accent
+			? { ...preset, hsl: [...liveSite.accent] as [number, number, number] }
+			: preset
+	);
+
 	function onAccentPick(next: string) {
 		const hsl = hexToHsl(next);
 		if (!hsl) return;
@@ -1215,6 +1535,45 @@
 		accentS = hsl[1];
 		accentL = hsl[2];
 		doc = { ...doc, accent: [hsl[0], hsl[1], hsl[2]] };
+	}
+
+	function commitHexInput() {
+		const raw = hexDraft.trim();
+		const normalized = raw.startsWith("#") ? raw : `#${raw}`;
+		if (/^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(normalized)) {
+			onAccentPick(normalized);
+			hexDraft = normalized.toLowerCase();
+		} else {
+			hexDraft = accentHex;
+		}
+		hexEditing = false;
+	}
+
+	function onHexInput(event: Event) {
+		hexEditing = true;
+		hexDraft = (event.currentTarget as HTMLInputElement).value;
+	}
+
+	function onHexKeydown(event: KeyboardEvent) {
+		if (isEnter(event)) {
+			(event.currentTarget as HTMLElement | null)?.blur();
+		} else if (event.key === "Escape") {
+			hexDraft = accentHex;
+			hexEditing = false;
+			(event.currentTarget as HTMLElement | null)?.blur();
+		}
+	}
+
+	function updateAccentChannel(index: number, raw: string) {
+		const value = Number(raw);
+		if (!Number.isFinite(value)) return;
+		const next: [number, number, number] = [accentRgb[0], accentRgb[1], accentRgb[2]];
+		next[index] = Math.max(0, Math.min(255, Math.round(value)));
+		onAccentPick(toHexString(next));
+	}
+
+	function onRgbChannelChange(index: number, event: Event) {
+		updateAccentChannel(index, (event.currentTarget as HTMLInputElement).value);
 	}
 
 	// --- Sıfırlama -----------------------------------------------------------
@@ -1237,7 +1596,7 @@
 	type BuiltinSection = "appearance" | "accent" | "radius" | "hover" | "motion" | "buttons" | "raw";
 
 	function resetSection(section: BuiltinSection) {
-		const base = defaultDoc();
+		const base = defaultDoc(liveSite);
 		switch (section) {
 			case "appearance":
 				setMode(base.mode);
@@ -1247,7 +1606,14 @@
 				accentH = base.accent[0];
 				accentS = base.accent[1];
 				accentL = base.accent[2];
-				doc = { ...doc, accent: [...base.accent] as [number, number, number] };
+				doc = {
+					...doc,
+					accent: [...base.accent] as [number, number, number],
+					siteAccent: base.siteAccent,
+					siteRamp: base.siteRamp,
+					siteNewYear: base.siteNewYear
+				};
+				if (liveSite?.ramp.length === 7) ramp = [...liveSite.ramp];
 				break;
 			case "radius":
 				radiusEnabled = false;
@@ -1256,7 +1622,7 @@
 				break;
 			case "hover":
 				hoverEnabled = false;
-				hoverColors = seedColors(HOVER_TOKENS, seedMode, ramp);
+				hoverColors = seedColors(HOVER_TOKENS, seedMode, ramp, liveTokens);
 				break;
 			case "motion":
 				motionEnabled = false;
@@ -1265,8 +1631,8 @@
 				break;
 			case "buttons":
 				buttonsEnabled = false;
-				buttonColors = seedColors(BUTTON_TOKENS, seedMode, ramp);
-				buttonTextHex = seedColor("--fds-text-primary", seedMode, ramp).hex;
+				buttonColors = seedColors(BUTTON_TOKENS, seedMode, ramp, liveTokens);
+				buttonTextHex = seedColor("--fds-text-primary", seedMode, ramp, 100, liveTokens).hex;
 				break;
 			case "raw":
 				doc = { ...doc, rawCss: "" };
@@ -1398,10 +1764,15 @@
 	 * o buton adı üstünde, modu da dahil HER ŞEYİ varsayılana döndürmeli.
 	 */
 	function resetState(preserveMode = false) {
-		const mode = preserveMode ? doc.mode : defaultDoc().mode;
+		const base = defaultDoc(liveSite);
+		const mode = preserveMode ? doc.mode : base.mode;
 		// Doküman: accent, mod, yarıçaplar, import'lar, tüm ezmeler ve ham CSS.
-		doc = { ...defaultDoc(), mode };
+		doc = { ...base, mode };
 		seedMode = doc.mode;
+		accentH = base.accent[0];
+		accentS = base.accent[1];
+		accentL = base.accent[2];
+		ramp = liveSite?.ramp.length === 7 ? [...liveSite.ramp] : [];
 
 		// Kontrol durumları.
 		radiusEnabled = false;
@@ -1412,12 +1783,12 @@
 		motionEnabled = false;
 		motionScale = SITE_DEFAULTS.motionScale;
 		motionEasing = EASINGS[0].value;
-		hoverColors = seedColors(HOVER_TOKENS, seedMode, ramp);
-		buttonColors = seedColors(BUTTON_TOKENS, seedMode, ramp);
-		buttonTextHex = seedColor("--fds-text-primary", seedMode, ramp).hex;
+		hoverColors = seedColors(HOVER_TOKENS, seedMode, ramp, liveTokens);
+		buttonColors = seedColors(BUTTON_TOKENS, seedMode, ramp, liveTokens);
+		buttonTextHex = seedColor("--fds-text-primary", seedMode, ramp, 100, liveTokens).hex;
 
 		// Gelişmiş bölümlerin tamamı (logo, maskot, kenar çubuğu, oynatıcı …).
-		adv = defaultAdv(seedMode, ramp);
+		adv = defaultAdv(seedMode, ramp, liveTokens);
 
 		// Artık düzenlenen bir tema yok: sıfırlamanın tabanı yeniden SİTENİN
 		// kendi değerleri. İçe aktarma bu çağrıdan SONRA kendi tabanını
@@ -1474,7 +1845,15 @@
 		currentPath
 	} as EditorUiState;
 
-	$: docSignature = { ...doc, mode: undefined };
+	// Canlı site tabanı (siteAccent/siteRamp) kullanıcının tema değişikliği
+	// değil, çalışma anı altyapısı; projeyi "kaydedilmemiş" saydırmamalı.
+	$: docSignature = {
+		...doc,
+		mode: undefined,
+		siteAccent: undefined,
+		siteRamp: undefined,
+		siteNewYear: undefined
+	};
 	$: uiSignature = {
 		...uiState,
 		seedMode: undefined,
@@ -1491,6 +1870,11 @@
 		externalPath
 	});
 	$: dirty = projectSignature !== savedSnapshot;
+	$: saveStateLabel = dirty
+		? "Kaydedilmemiş değişiklikler"
+		: projectId
+			? "Kaydedildi"
+			: "Henüz kaydedilmedi";
 
 	/**
 	 * Başlık çubuğunun orta bölgesinde duran bağlam metni.
@@ -1502,6 +1886,26 @@
 			: view === "settings"
 				? "Ayarlar"
 				: "Ana Sayfa";
+
+	/**
+	 * Eski projelerde yeni bölüm alanları (ör. `glass`) yoktur. Kayıtlı `adv`
+	 * ve tabanı varsayılanlarla birleştiriyoruz; aksi hâlde bu projeler
+	 * açıldığında `adv.glass` tanımsız kalır ve panel çizilemez.
+	 */
+	function withAdvDefaults(saved: AdvState): AdvState {
+		const defaults = defaultAdv(seedMode, ramp, liveTokens);
+		const savedGlass = saved.glass ?? ({} as Partial<AdvState["glass"]>);
+		return {
+			...defaults,
+			...saved,
+			glass: {
+				...defaults.glass,
+				...savedGlass,
+				tint: { ...defaults.glass.tint, ...(savedGlass.tint ?? {}) },
+				targets: { ...defaults.glass.targets, ...(savedGlass.targets ?? {}) }
+			}
+		};
+	}
 
 	function restoreUi(ui: EditorUiState) {
 		// Eski projelerde `editorTab` yok; kaydedilmiş kipten türetiliyor.
@@ -1527,13 +1931,13 @@
 		motionScale = ui.motionScale ?? SITE_DEFAULTS.motionScale;
 		motionEasing = ui.motionEasing ?? EASINGS[0].value;
 
-		if (ui.adv) adv = ui.adv;
+		if (ui.adv) adv = withAdvDefaults(ui.adv);
 
 		// Sıfırlamanın tabanı da projeyle birlikte geliyor. Taşınmasaydı
 		// kaydedilmiş bir tema yeniden açıldığında taban sitenin
 		// varsayılanlarına düşer ve ilk aç-kapada temanın değerleri silinirdi.
 		// Alan yoksa (bu özellikten önce kaydedilmiş proje) taban sitedir.
-		advBaseline = ui.advBaseline ?? null;
+		advBaseline = ui.advBaseline ? withAdvDefaults(ui.advBaseline) : null;
 
 		viewport = ui.viewport ?? settings.defaultViewport;
 		currentPath = ui.currentPath ?? settings.defaultPreviewPath;
@@ -1551,6 +1955,7 @@
 
 	/** Editörü, kaydedilmiş bir projenin tam durumuna getirir. */
 	async function applyProject(project: Project) {
+		editingTitle = false;
 		projectId = project.id;
 		projectName = project.name;
 		projectSource = project.source;
@@ -1569,9 +1974,19 @@
 
 		// `adoptDoc`'takiyle aynı gerekçe: kaydedilen belgeyi TEMEL al, bir
 		// sonraki reaktif turda kontrollerden yeniden üretip ezme.
+		//
+		// Proje eski bir mevsimde kaydedilmiş olabilir: canlı tabanı güncel
+		// siteyle eşitle, varsayılan vurgu kullanıcı dokunmamışsa yeni tabana
+		// taşınsın (özel vurgu korunur).
+		const reconciled = reconcileDocWithLive(project.doc, liveSite).doc;
 		adopting = true;
-		doc = project.doc;
-		lastPushed = JSON.stringify(project.doc);
+		doc = reconciled;
+		if (reconciled.accent) {
+			accentH = reconciled.accent[0];
+			accentS = reconciled.accent[1];
+			accentL = reconciled.accent[2];
+		}
+		lastPushed = JSON.stringify(reconciled);
 
 		await tick();
 		await push(true);
@@ -1598,6 +2013,7 @@
 
 	/** Sıfırdan yeni bir tema. Henüz diskte yok; ilk kaydetmede oluşur. */
 	async function createProject() {
+		editingTitle = false;
 		// `true`: Ayarlar'da seçilen önizleme modu (bkz. `resetState` başlığı)
 		// yeni temaya taşınsın, sessizce "Koyu"ya dönmesin.
 		resetState(true);
@@ -1985,6 +2401,19 @@
 
 	let loginDialogOpen = false;
 
+	/**
+	 * Giriş QR/parola akışından bağımsız olarak çerezde oturum görüldüğü anda
+	 * açık giriş diyaloğunu kapat.
+	 *
+	 * Normalde `onSuccess` diyaloğu zaten kapatıyor; ancak köprü olayı gecikirse
+	 * ya da kaybolursa (ör. önizleme gizliyken) arka plandaki oturum yoklaması
+	 * `loggedIn`i true yapıyor ve modal QR ekranında asılı kalıyordu. Bu
+	 * eşik, oturumun gerçekten kurulduğu anda diyaloğu kendi kendine kapatır.
+	 */
+	$: if (loginDialogOpen && loggedIn) {
+		loginDialogOpen = false;
+	}
+
 	/** Giriş başarılı: oturum durumunu hemen tazele, 3 sn'lik anketi bekleme. */
 	async function onLoginSuccess() {
 		loginDialogOpen = false;
@@ -2072,6 +2501,12 @@
 	 * çıkarken bu yoklama kendiliğinden tetikleniyor.
 	 */
 	$: watchLoginState(view);
+
+	// Editöre her girişte canlı token'ları hemen tazele (sitenin mevsimi ya da
+	// sayfası bu arada değişmiş olabilir). Bağımlılık yalnızca `view`.
+	$: if (view === "editor") {
+		refreshLiveTheme();
+	}
 
 	function watchLoginState(current: NavId) {
 		if (loginTimer) {
@@ -2195,6 +2630,9 @@
 	$: if (settings?.appTheme) {
 		applyAppTheme(settings.appTheme);
 	}
+	$: if (settings?.newYearTheme) {
+		applyNewYearTheme(settings.newYearTheme);
+	}
 
 	// --- Discord Rich Presence ---------------------------------------------
 	//
@@ -2277,9 +2715,19 @@
 		const removeEasterEgg = installEasterEgg();
 		push();
 
+		// Canlı site token'ları: açılışta bir kez hemen, sonra editördeyken
+		// (ya da henüz ilk anlık görüntü gelmediyse) düzenli aralıklarla.
+		// Preview gizliyken de yüklenmeye devam ettiği için ana ekranda da
+		// hazır olur; site mevsim değiştirdiğinde panel kendiliğinden takip eder.
+		refreshLiveTheme();
+		livePollTimer = setInterval(() => {
+			if (view === "editor" || !liveSite) refreshLiveTheme();
+		}, 2000);
+
 		return () => {
 			slotObserver?.disconnect();
 			if (loginTimer) clearInterval(loginTimer);
+			if (livePollTimer) clearInterval(livePollTimer);
 			window.removeEventListener("resize", syncBounds);
 			window.removeEventListener("unhandledrejection", onRejection);
 			window.removeEventListener("error", onWindowError);
@@ -2289,6 +2737,7 @@
 </script>
 
 <div class="app">
+	<Snowfall />
 	<TitleBar title={titleContext} onBack={view === "editor" ? backToHome : null} />
 
 	<div class="body">
@@ -2340,54 +2789,148 @@
 				{onChannelChange}
 			/>
 		{:else}
-			<!-- Editör: mevcut panel + önizleme yerleşimi olduğu gibi korunuyor. -->
+			<!-- Editör: sol panel başlık + sekmeler sabit, içerik kendi içinde kayar. -->
 			<div class="shell" style="grid-template-columns: {panelWidth}px 6px 1fr">
 	<div class="panel" use:unclip>
-		<header>
-			<div class="row-between">
-				<TextBlock variant="subtitle">{projectName}{dirty ? " •" : ""}</TextBlock>
-				<Tooltip text="Tüm temayı sitenin varsayılanlarına döndür">
-					<Button on:click={() => (confirmResetAll = true)}>
-						<Icon name="resetAll" size={14} /><span class="gap">Tümünü sıfırla</span>
-					</Button>
-				</Tooltip>
-			</div>
-			<TextBlock variant="caption" class="text-secondary">
-				Değişiklikler sağdaki siteye anında yansır.
-			</TextBlock>
+		<div class="panel-top">
+			<header class="editor-head">
+				<div class="project-row">
+					<div class="project-title-wrap">
+						{#if editingTitle}
+							<input
+								class="title-input"
+								bind:this={titleInput}
+								bind:value={titleDraft}
+								spellcheck="false"
+								autocomplete="off"
+								aria-label="Proje adı"
+								on:blur={commitTitleEdit}
+								on:keydown={onTitleKeydown}
+							/>
+						{:else}
+							<button
+								type="button"
+								class="title-button"
+								title="Proje adını düzenle"
+								on:click={startTitleEdit}
+							>
+								<span class="project-name">{projectName}</span>
+								<Icon name="rename" size={14} />
+							</button>
+						{/if}
+						<div class="save-state" class:dirty={dirty || !projectId}>
+							<span class="state-dot" aria-hidden="true"></span>
+							<span>{saveStateLabel}</span>
+						</div>
+					</div>
 
-			<div class="chips">
-				<Button variant={dirty ? "accent" : "standard"} on:click={saveCurrentProject}>
-					<Icon name="save" size={14} /><span class="gap">
-						{projectId ? "Projeyi kaydet" : "Proje olarak kaydet…"}
-					</span>
-				</Button>
-				<Button on:click={() => askName()}>Farklı adla kaydet…</Button>
-				<Tooltip text="Temayı ayrı bir .css dosyası olarak diske yazar — proje kaydından bağımsız.">
-					<Button
-						on:click={async () => {
-							await saveExternal(true);
-							// `fileStatus`'un kendi StatusBar'ı yalnızca Kod modunda görünür;
-							// Görsel'den tetiklendiğinde onay burada gösterilsin diye
-							// `projectStatus`'a da yansıtıyoruz (ikisi de her modda görünür).
-							if (fileStatus) projectStatus = fileStatus;
-						}}
-					>
-						<Icon name="code" size={14} /><span class="gap">CSS olarak kaydet…</span>
-					</Button>
-				</Tooltip>
-				<Button variant="hyperlink" on:click={() => navigate("home")}>Ana ekran</Button>
+					<div class="head-actions">
+						<Button
+							variant={dirty || !projectId ? "accent" : "standard"}
+							on:click={saveCurrentProject}
+						>
+							<Icon name="save" size={14} /><span class="gap">Kaydet</span>
+						</Button>
+
+						<MenuFlyout placement="bottom" alignment="end">
+							<Tooltip text="Diğer proje işlemleri">
+								<IconButton aria-label="Diğer proje işlemleri">
+									<Icon name="more" size={16} />
+								</IconButton>
+							</Tooltip>
+							<svelte:fragment slot="flyout">
+								<MenuFlyoutItem on:click={() => askName()}>
+									Farklı adla kaydet…
+								</MenuFlyoutItem>
+								<MenuFlyoutItem on:click={saveCssExport}>
+									CSS olarak kaydet…
+								</MenuFlyoutItem>
+								<MenuFlyoutDivider />
+								<MenuFlyoutItem on:click={() => navigate("home")}>
+									Ana ekrana dön
+								</MenuFlyoutItem>
+								<MenuFlyoutDivider />
+								<MenuFlyoutItem
+									class="menu-danger"
+									style="color: var(--fds-system-critical);"
+									on:click={() => (confirmResetAll = true)}
+								>
+									Tümünü sıfırla
+								</MenuFlyoutItem>
+							</svelte:fragment>
+						</MenuFlyout>
+					</div>
+				</div>
+
+				{#if projectSource}
+					<Tooltip text={projectSource}>
+						<div class="source-line">
+							<Icon name="github" size={12} />
+							<span>GitHub'dan içe aktarıldı</span>
+						</div>
+					</Tooltip>
+				{/if}
+			</header>
+
+			<div class="editor-tabs" role="tablist" aria-label="Editör sekmeleri">
+				<button
+					type="button"
+					role="tab"
+					aria-selected={editorTab === "basic"}
+					class="editor-tab"
+					class:active={editorTab === "basic"}
+					on:click={() => (editorTab = "basic")}
+				>
+					Hızlı
+				</button>
+				<button
+					type="button"
+					role="tab"
+					aria-selected={editorTab === "all"}
+					class="editor-tab"
+					class:active={editorTab === "all"}
+					on:click={() => (editorTab = "all")}
+				>
+					Gelişmiş
+				</button>
+				<button
+					type="button"
+					role="tab"
+					aria-selected={editorTab === "code"}
+					class="editor-tab"
+					class:active={editorTab === "code"}
+					on:click={() => (editorTab = "code")}
+				>
+					CSS
+				</button>
 			</div>
 
-			{#if projectSource}
-				<Tooltip text={projectSource}>
-					<TextBlock variant="caption">
-						<Icon name="github" size={12} /><span class="gap">GitHub'dan içe aktarıldı</span>
-					</TextBlock>
-				</Tooltip>
+			{#if editorTab === "all"}
+				<div class="section-search">
+					<span class="search-icon"><Icon name="search" size={15} /></span>
+					<input
+						type="search"
+						placeholder="Bölüm ara…"
+						aria-label="Bölüm ara"
+						bind:value={sectionQuery}
+						spellcheck="false"
+						autocomplete="off"
+					/>
+					{#if sectionQuery}
+						<button
+							type="button"
+							class="search-clear"
+							aria-label="Aramayı temizle"
+							on:click={() => (sectionQuery = "")}
+						>
+							<Icon name="close" size={12} />
+						</button>
+					{/if}
+				</div>
 			{/if}
-		</header>
+		</div>
 
+		<div class="panel-scroll">
 		{#if error}
 			<StatusBar severity="critical" title="Hata" message={error} closable={false} />
 		{/if}
@@ -2395,29 +2938,6 @@
 		{#if projectStatus}
 			<StatusBar severity="success" title="" message={projectStatus} closable={true} />
 		{/if}
-
-		<!--
-			Tek anahtar, üç sekme. Gerekçesi `editorTab`'in başındaki notta.
-
-			`on:click` burada gereksiz görünebilir: SegmentedControl zaten
-			bind:value ile değeri kendisi yazıyor. Ama o mekanizma DOM'da
-			`closest("[data-segment-id]")` araması ve modül düzeyinde paylaşılan
-			bir sözlük üzerinden çalışıyor; kritik yolda tek dayanak olmasın diye
-			doğrudan atama da yapıyoruz. İkisi aynı değeri yazdığı için çakışmaz.
-		-->
-		<div class="mode-switch">
-			<SegmentedControl bind:value={editorTab}>
-				<SegmentedControlButton value="basic" on:click={() => (editorTab = "basic")}>
-					Temel
-				</SegmentedControlButton>
-				<SegmentedControlButton value="all" on:click={() => (editorTab = "all")}>
-					Tümü
-				</SegmentedControlButton>
-				<SegmentedControlButton value="code" on:click={() => (editorTab = "code")}>
-					Kod
-				</SegmentedControlButton>
-			</SegmentedControl>
-		</div>
 
 		{#if editorTab !== "code"}
 			<div class="sections">
@@ -2434,7 +2954,11 @@
 					{pickImage}
 					baseline={advBaselineOrSite}
 					show={showSection}
-					grouped={editorTab === "all"}
+					grouped={editorTab === "all" && sectionQuery.trim() === ""}
+					onCopyGlassScript={copyGlassScript}
+					onSaveGlassScript={saveGlassScript}
+					{glassScriptCopied}
+					{glassScriptStatus}
 				>
 					<svelte:fragment slot="accent">
 						{#if showSection("accent")}
@@ -2444,69 +2968,197 @@
 								expanded
 								onReset={() => resetSection("accent")}
 							>
-								<div class="swatches">
-									{#each ramp as step, i}
-										<Tooltip text="--fds-{RAMP_NAMES[i]}: {step}">
-											<div class="swatch" style="background: hsl({step})"></div>
+								<div class="accent-meta">
+									<span class="live-badge">
+										<span class="live-dot" aria-hidden="true"></span>
+										{liveThemeBadge}
+									</span>
+									{#if accentIsSiteDefault}
+										<span class="accent-state">Sitenin güncel değeri</span>
+									{:else}
+										<button
+											type="button"
+											class="text-action"
+											on:click={() => resetSection("accent")}
+										>
+											Site değerine dön
+										</button>
+									{/if}
+								</div>
+
+								<div class="ramp-block">
+									<div class="ramp-head">
+										<TextBlock variant="caption">Accent rampası</TextBlock>
+										<TextBlock variant="caption" class="text-tertiary">Açık → Koyu</TextBlock>
+									</div>
+									<div class="ramp-bar" role="group" aria-label="Accent rampası basamakları">
+										{#each accentDisplayRamp as step, i}
+											<Tooltip text="--fds-{RAMP_NAMES[i]}: {step}">
+												<div
+													class="ramp-step"
+													role="img"
+													aria-label="--fds-{RAMP_NAMES[i]}: {step}"
+													style="background: hsl({step})"
+												></div>
+											</Tooltip>
+										{/each}
+									</div>
+								</div>
+
+								<div class="accent-primary">
+									<Flyout bind:open={accentPickerOpen} placement="bottom" alignment="start">
+										<Tooltip text="Renk paletini aç">
+											<button
+												type="button"
+												class="accent-well"
+												style="background: {accentHex}"
+												aria-label="Renk paletini aç"
+												aria-expanded={accentPickerOpen}
+											></button>
 										</Tooltip>
-									{/each}
+										<svelte:fragment slot="flyout">
+											<ColorPicker hex={accentHex} on:change={(e) => onAccentPick(e.detail)} />
+										</svelte:fragment>
+									</Flyout>
+
+									<div class="hex-field">
+										<TextBlock variant="caption">Hex</TextBlock>
+										<input
+											class="hex-input"
+											value={hexDraft}
+											spellcheck="false"
+											autocomplete="off"
+											aria-label="Vurgu rengi hex kodu"
+											on:focus={() => (hexEditing = true)}
+											on:input={onHexInput}
+											on:blur={commitHexInput}
+											on:keydown={onHexKeydown}
+										/>
+									</div>
 								</div>
 
-								<!-- svelte-ignore a11y-label-has-associated-control -->
-								<label>
-									<TextBlock variant="caption">Ton (H) — {Math.round(accentH)}°</TextBlock>
-									<Slider
-										bind:value={accentH}
-										min={0}
-										max={360}
-										step={1}
-										suffix="°"
-										on:input={(e) => updateAccentFromSlider(extractSliderVal(e), accentS, accentL)}
-										on:change={(e) => updateAccentFromSlider(extractSliderVal(e), accentS, accentL)}
-									/>
-								</label>
-								<!-- svelte-ignore a11y-label-has-associated-control -->
-								<label>
-									<TextBlock variant="caption">Doygunluk (S) — {Math.round(accentS)}%</TextBlock>
-									<Slider
-										bind:value={accentS}
-										min={0}
-										max={100}
-										step={1}
-										suffix="%"
-										on:input={(e) => updateAccentFromSlider(accentH, extractSliderVal(e), accentL)}
-										on:change={(e) => updateAccentFromSlider(accentH, extractSliderVal(e), accentL)}
-									/>
-								</label>
-								<!-- svelte-ignore a11y-label-has-associated-control -->
-								<label>
-									<TextBlock variant="caption">Işıklılık (L) — {Math.round(accentL)}%</TextBlock>
-									<Slider
-										bind:value={accentL}
-										min={0}
-										max={100}
-										step={1}
-										suffix="%"
-										on:input={(e) => updateAccentFromSlider(accentH, accentS, extractSliderVal(e))}
-										on:change={(e) => updateAccentFromSlider(accentH, accentS, extractSliderVal(e))}
-									/>
-								</label>
-
-								<div class="picker">
-									<TextBlock variant="caption">Palet, hex ve RGB</TextBlock>
-									<ColorPicker hex={accentHex} on:change={(e) => onAccentPick(e.detail)} />
+								<div
+									class="accent-preview"
+									style="--preview-accent: hsl({accentH}, {accentS}%, {accentL}%); --preview-on: {accentOnColor};"
+									aria-hidden="true"
+								>
+									<span class="preview-nav"><span class="preview-bar"></span>Menü</span>
+									<span class="preview-button">Kaydet</span>
+									<span class="preview-badge">NEXT-GEN</span>
 								</div>
 
-								<div class="chips">
-									{#each PRESETS as preset}
-										<Button on:click={() => usePreset(preset.hsl)}>
-											<span
-												class="dot"
-												style="background: hsl({preset.hsl[0]}, {preset.hsl[1]}%, {preset.hsl[2]}%)"
-											></span>
-											{preset.name}
-										</Button>
-									{/each}
+								<button
+									type="button"
+									class="details-toggle"
+									aria-expanded={accentAdvanced}
+									on:click={() => (accentAdvanced = !accentAdvanced)}
+								>
+									<span class="details-title">İnce ayar</span>
+									<span class="details-summary">{accentFineSummary}</span>
+									<Icon name={accentAdvanced ? "chevronUp" : "chevronDown"} size={14} />
+								</button>
+
+								{#if accentAdvanced}
+									<div class="fine-tune">
+										<div class="slider-field">
+											<div class="slider-head">
+												<TextBlock variant="caption">Ton (H)</TextBlock>
+												<span class="slider-value">
+													<TextBlock variant="caption">{Math.round(accentH)}°</TextBlock>
+												</span>
+											</div>
+											<Slider
+												class="hue-slider"
+												bind:value={accentH}
+												min={0}
+												max={360}
+												step={1}
+												suffix="°"
+												tooltip={false}
+												on:input={(e) =>
+													updateAccentFromSlider(extractSliderVal(e), accentS, accentL)}
+												on:change={(e) =>
+													updateAccentFromSlider(extractSliderVal(e), accentS, accentL)}
+											/>
+										</div>
+										<div class="slider-field">
+											<div class="slider-head">
+												<TextBlock variant="caption">Doygunluk (S)</TextBlock>
+												<span class="slider-value">
+													<TextBlock variant="caption">{Math.round(accentS)}%</TextBlock>
+												</span>
+											</div>
+											<Slider
+												bind:value={accentS}
+												min={0}
+												max={100}
+												step={1}
+												suffix="%"
+												tooltip={false}
+												on:input={(e) =>
+													updateAccentFromSlider(accentH, extractSliderVal(e), accentL)}
+												on:change={(e) =>
+													updateAccentFromSlider(accentH, extractSliderVal(e), accentL)}
+											/>
+										</div>
+										<div class="slider-field">
+											<div class="slider-head">
+												<TextBlock variant="caption">Işıklılık (L)</TextBlock>
+												<span class="slider-value">
+													<TextBlock variant="caption">{Math.round(accentL)}%</TextBlock>
+												</span>
+											</div>
+											<Slider
+												bind:value={accentL}
+												min={0}
+												max={100}
+												step={1}
+												suffix="%"
+												tooltip={false}
+												on:input={(e) =>
+													updateAccentFromSlider(accentH, accentS, extractSliderVal(e))}
+												on:change={(e) =>
+													updateAccentFromSlider(accentH, accentS, extractSliderVal(e))}
+											/>
+										</div>
+
+										<div class="rgb-row">
+											{#each ["R", "G", "B"] as channel, i}
+												<!-- svelte-ignore a11y-label-has-associated-control -->
+												<label class="rgb-field">
+													<TextBlock variant="caption">{channel}</TextBlock>
+													<input
+														class="rgb-input"
+														type="number"
+														min="0"
+														max="255"
+														step="1"
+														value={accentRgb[i]}
+														on:change={(e) => onRgbChannelChange(i, e)}
+													/>
+												</label>
+											{/each}
+										</div>
+									</div>
+								{/if}
+
+								<div class="preset-block">
+									<TextBlock variant="caption" class="preset-label">Hazır renkler</TextBlock>
+									<div class="preset-row">
+										{#each accentPresets as preset}
+											<button
+												type="button"
+												class="preset-chip"
+												on:click={() => usePreset(preset.hsl)}
+											>
+												<span
+													class="preset-dot"
+													style="background: hsl({preset.hsl[0]}, {preset.hsl[1]}%, {preset.hsl[2]}%)"
+												></span>
+												{preset.name}
+											</button>
+										{/each}
+									</div>
 								</div>
 							</Section>
 						{/if}
@@ -2632,50 +3284,80 @@
 
 				{#if editorTab === "basic"}
 					<TextBlock variant="caption" class="text-secondary">
-						Burada en çok kullanılan beş ayar var. Geri kalan her şey için “Tümü”
-						sekmesine geçin.
+						En sık kullanılan ayarlar. Diğer her şey için “Gelişmiş” sekmesine geçin.
 					</TextBlock>
+				{:else if editorTab === "all" && !hasVisibleSection}
+					<div class="empty-search">
+						<TextBlock variant="bodyStrong">Bölüm bulunamadı</TextBlock>
+						<TextBlock variant="caption" class="text-secondary">
+							“{sectionQuery}” ile eşleşen bir ayar yok.
+						</TextBlock>
+						<Button on:click={() => (sectionQuery = "")}>Aramayı temizle</Button>
+					</div>
 				{/if}
 			</div>
 
 		{:else}
-			<div class="sections">
-				<div class="row-between">
-					<TextBlock variant="bodyStrong">
-						{externalPath ? "Harici dosya" : "CSS"}{externalDirty ? " •" : ""}
-					</TextBlock>
-					<TextBlock variant="caption">{cssText.length} karakter</TextBlock>
-				</div>
+			<div class="sections code-sections">
+				<div class="code-card">
+					<div class="row-between">
+						<div class="code-title">
+							<TextBlock variant="bodyStrong">
+								{externalPath ? "Harici dosya" : "CSS"}{externalDirty ? " •" : ""}
+							</TextBlock>
+							<TextBlock variant="caption" class="text-secondary">
+								{cssText.length} karakter
+							</TextBlock>
+						</div>
+						<div class="code-actions">
+							<Button on:click={openExternal}>
+								<Icon name="open" size={14} /><span class="gap">Dosya aç…</span>
+							</Button>
+							<MenuFlyout placement="bottom" alignment="end">
+								<Tooltip text="Dosya işlemleri">
+									<IconButton aria-label="Dosya işlemleri">
+										<Icon name="more" size={16} />
+									</IconButton>
+								</Tooltip>
+								<svelte:fragment slot="flyout">
+									<MenuFlyoutItem on:click={() => saveExternal(true)}>
+										Farklı kaydet…
+									</MenuFlyoutItem>
+									{#if externalPath}
+										<MenuFlyoutItem on:click={closeExternal}>
+											Dosyayı bırak
+										</MenuFlyoutItem>
+									{/if}
+								</svelte:fragment>
+							</MenuFlyout>
+						</div>
+					</div>
 
-				{#if externalPath}
-					<Tooltip text={externalPath}>
-						<TextBlock variant="caption">
-							<Icon name="file" size={12} />
-							<span class="gap">{externalPath.split(/[\\/]/).pop()}</span>
-						</TextBlock>
-					</Tooltip>
-				{/if}
-
-				<div class="chips">
-					<Button on:click={openExternal}>
-						<Icon name="open" size={14} /><span class="gap">Dosya aç…</span>
-					</Button>
-					<Button variant={externalDirty ? "accent" : "standard"} on:click={() => saveExternal(false)}>
-						<Icon name="save" size={14} /><span class="gap">Kaydet</span>
-					</Button>
-					<Button on:click={() => saveExternal(true)}>Farklı kaydet…</Button>
 					{#if externalPath}
-						<Button variant="hyperlink" on:click={closeExternal}>Dosyayı bırak</Button>
+						<Tooltip text={externalPath}>
+							<div class="code-file">
+								<Icon name="file" size={12} />
+								<span>{externalPath.split(/[\\/]/).pop()}</span>
+							</div>
+						</Tooltip>
 					{/if}
-				</div>
 
-				<div class="chips">
-					<Button on:click={loadStarter}>
-						<Icon name="code" size={14} /><span class="gap">Site CSS şablonunu ekle</span>
-					</Button>
-					<Button variant="hyperlink" on:click={copyCss}>
-						{copied ? "Kopyalandı ✓" : "Panoya kopyala"}
-					</Button>
+					<div class="code-toolbar">
+						<Button
+							variant={externalDirty ? "accent" : "standard"}
+							on:click={() => saveExternal(false)}
+						>
+							<Icon name="save" size={14} /><span class="gap">
+								{externalPath ? "Dosyaya kaydet" : "CSS olarak kaydet…"}
+							</span>
+						</Button>
+						<Button on:click={loadStarter}>
+							<Icon name="code" size={14} /><span class="gap">Şablon ekle</span>
+						</Button>
+						<Button variant="hyperlink" on:click={copyCss}>
+							{copied ? "Kopyalandı ✓" : "Panoya kopyala"}
+						</Button>
+					</div>
 				</div>
 
 				{#if fileStatus}
@@ -2720,7 +3402,7 @@
 					<TextBlock variant="caption" class="text-secondary">{previewClearedStatus}</TextBlock>
 				{/if}
 			</Section>
-
+		</div>
 		</div>
 	</div>
 
@@ -2942,6 +3624,7 @@
 <UpdateDialog
 	open={updateDialogOpen}
 	update={updateAvailable}
+	{appVersion}
 	onClose={() => (updateDialogOpen = false)}
 	onSkip={skipUpdate}
 />
@@ -3028,38 +3711,299 @@
 	}
 
 	.panel {
-		/* Izgara satırı taşmasın diye min-height: 0 şart; yoksa panel
-		   içeriği uzayınca kendi kaydırması yerine pencereyi taşırıyor. */
+		/* Izgara satırı taşmasın diye min-height: 0 şart; başlık ve sekmeler
+		   sabit kalır, yalnızca altındaki `.panel-scroll` kendi içinde kayar. */
 		min-height: 0;
-		overflow-y: auto;
+		overflow: hidden;
 		box-sizing: border-box;
-		padding: 16px;
 		display: flex;
 		flex-direction: column;
-		gap: 16px;
 		background-color: var(--fds-solid-background-tertiary);
 		border-right: 1px solid var(--fds-divider-stroke-default);
 	}
 
-	/* Panel bir dikey flex konteyneri ve içeriği taşınca tarayıcı çocukları
-	   küçültüyor. fluent'in `.segmented-control`'ü `overflow: hidden` taşıdığı
-	   için min-height'ı `auto` yerine 0 hesaplanıyor ve sıfır yüksekliğe kadar
-	   eziliyordu — Kod modunda Görsel/Kod anahtarı görünmez oluyordu.
-	   Hiçbir doğrudan çocuk küçülmesin; panel bunun yerine kaysın.
-	   `:global` şart, çünkü çocukların çoğu bileşen ve kök elemanları bu
-	   bileşenin scope sınıfını almıyor. */
-	.panel > :global(*),
+	.panel-top {
+		flex: 0 0 auto;
+		display: flex;
+		flex-direction: column;
+		gap: 12px;
+		padding: 14px 16px 12px;
+		background-color: var(--fds-solid-background-tertiary);
+		border-bottom: 1px solid var(--fds-divider-stroke-default);
+	}
+
+	.panel-scroll {
+		flex: 1 1 auto;
+		min-height: 0;
+		overflow-y: auto;
+		display: flex;
+		flex-direction: column;
+		gap: 12px;
+		padding: 12px 16px 16px;
+		box-sizing: border-box;
+		scrollbar-width: thin;
+		scrollbar-color: var(--fds-control-strong-fill-default) transparent;
+	}
+
+	.panel-scroll::-webkit-scrollbar {
+		width: 6px;
+	}
+
+	.panel-scroll::-webkit-scrollbar-thumb {
+		border-radius: 999px;
+		background-color: var(--fds-control-strong-fill-default);
+	}
+
+	.panel-scroll::-webkit-scrollbar-track {
+		background: transparent;
+	}
+
+	/* Hiçbir doğrudan çocuk dikey flex içinde küçülmesin; panel zaten kayıyor. */
+	.panel-top,
+	.panel-scroll > :global(*),
 	.sections > :global(*) {
 		flex: 0 0 auto;
 	}
 
-	/* Panel kaydığında mod anahtarı yukarıda görünür kalsın. */
-	.mode-switch {
-		position: sticky;
-		top: 0;
-		z-index: 1;
-		background-color: var(--fds-solid-background-tertiary);
-		padding-bottom: 8px;
+	.editor-head {
+		display: flex;
+		flex-direction: column;
+		gap: 6px;
+	}
+
+	.project-row {
+		display: flex;
+		align-items: flex-start;
+		justify-content: space-between;
+		gap: 12px;
+	}
+
+	.project-title-wrap {
+		flex: 1 1 auto;
+		min-width: 0;
+		display: flex;
+		flex-direction: column;
+		gap: 3px;
+	}
+
+	.title-button {
+		align-self: flex-start;
+		max-width: 100%;
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		margin-left: -5px;
+		padding: 2px 5px;
+		border: 1px solid transparent;
+		border-radius: var(--fds-control-corner-radius);
+		background: transparent;
+		color: var(--fds-text-primary);
+		font: inherit;
+		text-align: left;
+		cursor: pointer;
+	}
+
+	.title-button:hover {
+		background-color: var(--fds-subtle-fill-secondary);
+	}
+
+	.title-button:focus-visible {
+		outline: none;
+		box-shadow: var(--fds-focus-stroke);
+	}
+
+	.title-button :global(.icon) {
+		flex: none;
+		color: var(--fds-text-tertiary);
+	}
+
+	.project-name {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		font-family: var(--fds-font-family-display);
+		font-size: var(--fds-subtitle-font-size);
+		font-weight: 600;
+		line-height: 1.3;
+	}
+
+	.title-input {
+		width: 100%;
+		box-sizing: border-box;
+		margin-left: -6px;
+		padding: 2px 6px;
+		border: 1px solid var(--fds-accent-default);
+		border-radius: var(--fds-control-corner-radius);
+		background-color: var(--fds-control-fill-input-active);
+		color: var(--fds-text-primary);
+		font-family: var(--fds-font-family-display);
+		font-size: var(--fds-subtitle-font-size);
+		font-weight: 600;
+		line-height: 1.3;
+		outline: none;
+		box-shadow: 0 0 0 1px var(--fds-accent-default);
+	}
+
+	.save-state {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		color: var(--fds-text-secondary);
+		font-size: var(--fds-caption-font-size);
+		line-height: 16px;
+	}
+
+	.state-dot {
+		flex: none;
+		width: 7px;
+		height: 7px;
+		border-radius: 50%;
+		background-color: var(--fds-system-success);
+	}
+
+	.save-state.dirty .state-dot {
+		background-color: var(--fds-system-caution);
+	}
+
+	.head-actions {
+		flex: 0 0 auto;
+		display: flex;
+		align-items: center;
+		gap: 4px;
+	}
+
+	.source-line,
+	.code-file {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		min-width: 0;
+		color: var(--fds-text-secondary);
+		font-size: var(--fds-caption-font-size);
+		line-height: 16px;
+	}
+
+	.source-line span,
+	.code-file span {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.editor-tabs {
+		display: grid;
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+		gap: 3px;
+		padding: 3px;
+		border: 1px solid var(--fds-divider-stroke-default);
+		border-radius: calc(var(--fds-control-corner-radius) + 2px);
+		background-color: var(--fds-solid-background-base);
+	}
+
+	.editor-tab {
+		position: relative;
+		padding: 7px 8px;
+		border: none;
+		border-radius: var(--fds-control-corner-radius);
+		background: transparent;
+		color: var(--fds-text-secondary);
+		font: inherit;
+		font-size: var(--fds-body-font-size);
+		font-weight: 500;
+		line-height: 20px;
+		cursor: pointer;
+		transition:
+			background-color var(--fds-control-fast-duration) ease,
+			color var(--fds-control-fast-duration) ease;
+	}
+
+	.editor-tab:hover {
+		background-color: var(--fds-subtle-fill-secondary);
+		color: var(--fds-text-primary);
+	}
+
+	.editor-tab:focus-visible {
+		outline: none;
+		box-shadow: var(--fds-focus-stroke);
+	}
+
+	.editor-tab.active {
+		background-color: var(--fds-card-background-default);
+		color: var(--fds-text-primary);
+		box-shadow: 0 1px 2px rgba(0, 0, 0, 0.18);
+	}
+
+	.editor-tab.active::after {
+		content: "";
+		position: absolute;
+		left: 50%;
+		bottom: 2px;
+		width: 16px;
+		height: 2px;
+		margin-left: -8px;
+		border-radius: 2px;
+		background-color: var(--fds-accent-default);
+	}
+
+	.section-search {
+		position: relative;
+		display: flex;
+		align-items: center;
+	}
+
+	.section-search input {
+		width: 100%;
+		box-sizing: border-box;
+		height: 34px;
+		padding: 6px 32px;
+		border: 1px solid var(--fds-control-stroke-default);
+		border-bottom-color: var(--fds-control-strong-stroke-default);
+		border-radius: var(--fds-control-corner-radius);
+		background-color: var(--fds-control-fill-default);
+		color: var(--fds-text-primary);
+		font: inherit;
+		font-size: var(--fds-body-font-size);
+		outline: none;
+	}
+
+	.section-search input::placeholder {
+		color: var(--fds-text-tertiary);
+	}
+
+	.section-search input::-webkit-search-cancel-button {
+		display: none;
+	}
+
+	.section-search input:focus {
+		border-color: var(--fds-accent-default);
+		box-shadow: 0 0 0 1px var(--fds-accent-default);
+	}
+
+	.search-icon {
+		position: absolute;
+		left: 10px;
+		display: inline-flex;
+		pointer-events: none;
+		color: var(--fds-text-tertiary);
+	}
+
+	.search-clear {
+		position: absolute;
+		right: 5px;
+		width: 24px;
+		height: 24px;
+		display: grid;
+		place-items: center;
+		border: none;
+		border-radius: var(--fds-control-corner-radius);
+		background: transparent;
+		color: var(--fds-text-secondary);
+		cursor: pointer;
+	}
+
+	.search-clear:hover {
+		background-color: var(--fds-subtle-fill-secondary);
+		color: var(--fds-text-primary);
 	}
 
 	/* Sağ sütun: üstte floating görünüm seçici şeridi, altta webview'in
@@ -3105,14 +4049,13 @@
 		min-height: 0;
 	}
 
-	/* Tek bir boşluk ölçeği: bölümler arası 8, bölüm içi alanlar 4. */
+	/* Tek bir boşluk ölçeği: bölümler arası 10, bölüm içi alanlar 12. */
 	.sections {
 		display: flex;
 		flex-direction: column;
-		gap: 8px;
+		gap: 10px;
 	}
 
-	header,
 	.field {
 		display: flex;
 		flex-direction: column;
@@ -3131,30 +4074,465 @@
 		align-items: center;
 	}
 
-	.chips {
+	/* --- Vurgu rengi ------------------------------------------------------- */
+	.accent-meta {
 		display: flex;
-		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 8px;
+		min-height: 22px;
+	}
+
+	.live-badge {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		padding: 2px 8px;
+		border-radius: 999px;
+		background-color: var(--fds-subtle-fill-secondary);
+		color: var(--fds-text-secondary);
+		font-size: var(--fds-caption-font-size);
+		line-height: 16px;
+	}
+
+	.live-dot {
+		flex: none;
+		width: 6px;
+		height: 6px;
+		border-radius: 50%;
+		background-color: var(--fds-system-success);
+	}
+
+	.accent-state {
+		color: var(--fds-text-tertiary);
+		font-size: var(--fds-caption-font-size);
+		line-height: 16px;
+	}
+
+	.text-action {
+		padding: 2px 4px;
+		border: none;
+		border-radius: var(--fds-control-corner-radius);
+		background: transparent;
+		color: var(--fds-accent-text-primary);
+		font: inherit;
+		font-size: var(--fds-caption-font-size);
+		line-height: 16px;
+		cursor: pointer;
+	}
+
+	.text-action:hover {
+		background-color: var(--fds-subtle-fill-secondary);
+		text-decoration: underline;
+	}
+
+	.ramp-block {
+		display: flex;
+		flex-direction: column;
 		gap: 6px;
 	}
 
-	.swatches {
+	.ramp-head {
 		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 8px;
+	}
+
+	.ramp-bar {
+		display: flex;
+		height: 34px;
+		border: 1px solid var(--fds-card-stroke-default);
+		border-radius: var(--fds-control-corner-radius);
+		overflow: hidden;
+	}
+
+	/* Tooltip tetikleyicisi kendi başına bir blok; rampa basamaklarının eşit
+	   paylaşması için sarmalayıcıyı da flex öğesi yapıyoruz. */
+	.ramp-bar :global(.tooltip-trigger) {
+		flex: 1 1 0;
+		min-width: 0;
+		display: flex;
+		height: 100%;
+	}
+
+	.ramp-step {
+		flex: 1 1 auto;
+		min-width: 0;
+		width: 100%;
+		height: 100%;
+		transition: filter var(--fds-control-fast-duration) ease;
+	}
+
+	.ramp-step:hover {
+		filter: brightness(1.08);
+	}
+
+	.accent-primary {
+		display: flex;
+		align-items: flex-end;
+		gap: 12px;
+	}
+
+	.accent-primary :global(.tooltip-trigger) {
+		flex: 0 0 auto;
+	}
+
+	.accent-well {
+		flex: none;
+		width: 56px;
+		height: 56px;
+		padding: 0;
+		border: 1px solid var(--fds-control-stroke-default);
+		border-radius: calc(var(--fds-control-corner-radius) + 2px);
+		cursor: pointer;
+		box-shadow:
+			inset 0 0 0 1px rgba(255, 255, 255, 0.12),
+			0 2px 6px rgba(0, 0, 0, 0.18);
+		transition: transform var(--fds-control-fast-duration) ease;
+	}
+
+	.accent-well:hover {
+		transform: translateY(-1px);
+	}
+
+	.accent-well:focus-visible {
+		outline: none;
+		box-shadow: var(--fds-focus-stroke);
+	}
+
+	.hex-field {
+		flex: 1 1 auto;
+		min-width: 0;
+		display: flex;
+		flex-direction: column;
 		gap: 4px;
 	}
 
-	.swatch {
-		flex: 1 1 0;
-		height: 28px;
-		border-radius: var(--fds-control-corner-radius);
+	.hex-input {
+		width: 100%;
+		box-sizing: border-box;
+		height: 34px;
+		padding: 6px 10px;
 		border: 1px solid var(--fds-control-stroke-default);
+		border-bottom-color: var(--fds-control-strong-stroke-default);
+		border-radius: var(--fds-control-corner-radius);
+		background-color: var(--fds-control-fill-default);
+		color: var(--fds-text-primary);
+		font-family: "Cascadia Mono", "Consolas", monospace;
+		font-size: var(--fds-body-font-size);
+		letter-spacing: 0.02em;
+		outline: none;
 	}
 
-	.dot {
+	.hex-input:focus {
+		border-color: var(--fds-accent-default);
+		box-shadow: 0 0 0 1px var(--fds-accent-default);
+	}
+
+	.accent-preview {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		padding: 10px 12px;
+		border: 1px solid var(--fds-divider-stroke-default);
+		border-radius: var(--fds-control-corner-radius);
+		background-color: var(--fds-solid-background-base);
+		overflow: hidden;
+	}
+
+	.preview-nav {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		padding: 5px 8px 5px 3px;
+		border-radius: var(--fds-control-corner-radius);
+		background-color: var(--fds-subtle-fill-secondary);
+		color: var(--fds-text-primary);
+		font-size: var(--fds-caption-font-size);
+		line-height: 1;
+	}
+
+	.preview-bar {
+		width: 3px;
+		height: 16px;
+		border-radius: 999px;
+		background-color: var(--preview-accent);
+	}
+
+	.preview-button {
+		padding: 6px 10px;
+		border-radius: var(--fds-control-corner-radius);
+		background-color: var(--preview-accent);
+		color: var(--preview-on);
+		font-size: var(--fds-caption-font-size);
+		font-weight: 600;
+		line-height: 1;
+	}
+
+	.preview-badge {
+		margin-left: auto;
+		padding: 4px 7px;
+		border-radius: var(--fds-control-corner-radius);
+		background: linear-gradient(135deg, hsl(var(--fds-accent-light-1)), var(--preview-accent));
+		color: var(--preview-on);
+		font-size: 10px;
+		font-weight: 700;
+		letter-spacing: 0.03em;
+		line-height: 1;
+		white-space: nowrap;
+	}
+
+	.details-toggle {
+		width: 100%;
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		padding: 8px 10px;
+		border: 1px solid var(--fds-divider-stroke-default);
+		border-radius: var(--fds-control-corner-radius);
+		background: transparent;
+		color: var(--fds-text-primary);
+		font: inherit;
+		cursor: pointer;
+	}
+
+	.details-toggle:hover {
+		background-color: var(--fds-subtle-fill-secondary);
+	}
+
+	.details-toggle:focus-visible {
+		outline: none;
+		box-shadow: var(--fds-focus-stroke);
+	}
+
+	.details-title {
+		font-size: var(--fds-caption-font-size);
+		font-weight: 600;
+	}
+
+	.details-summary {
+		flex: 1 1 auto;
+		text-align: left;
+		color: var(--fds-text-tertiary);
+		font-size: var(--fds-caption-font-size);
+		font-variant-numeric: tabular-nums;
+	}
+
+	.details-toggle :global(.icon) {
+		color: var(--fds-text-tertiary);
+	}
+
+	.fine-tune {
+		display: flex;
+		flex-direction: column;
+		gap: 10px;
+		padding: 10px;
+		border: 1px solid var(--fds-divider-stroke-default);
+		border-radius: var(--fds-control-corner-radius);
+		background-color: var(--fds-subtle-fill-transparent);
+	}
+
+	.slider-field {
+		display: flex;
+		flex-direction: column;
+		gap: 2px;
+	}
+
+	.slider-head {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 8px;
+	}
+
+	.slider-value {
+		display: inline-flex;
+		color: var(--fds-text-secondary);
+		font-variant-numeric: tabular-nums;
+	}
+
+	.slider-value :global(.text-block) {
+		color: inherit;
+		font-size: inherit;
+		line-height: inherit;
+	}
+
+	.rgb-row {
+		display: flex;
+		gap: 8px;
+	}
+
+	.rgb-field {
+		flex: 1 1 0;
+		min-width: 0;
+		display: flex;
+		flex-direction: column;
+		gap: 3px;
+	}
+
+	.rgb-input {
+		width: 100%;
+		box-sizing: border-box;
+		height: 30px;
+		padding: 4px 8px;
+		border: 1px solid var(--fds-control-stroke-default);
+		border-bottom-color: var(--fds-control-strong-stroke-default);
+		border-radius: var(--fds-control-corner-radius);
+		background-color: var(--fds-control-fill-default);
+		color: var(--fds-text-primary);
+		font: inherit;
+		font-variant-numeric: tabular-nums;
+		outline: none;
+	}
+
+	.rgb-input:focus {
+		border-color: var(--fds-accent-default);
+		box-shadow: 0 0 0 1px var(--fds-accent-default);
+	}
+
+	.preset-block {
+		display: flex;
+		flex-direction: column;
+		gap: 6px;
+	}
+
+	.preset-row {
+		display: flex;
+		gap: 6px;
+		overflow-x: auto;
+		padding-bottom: 2px;
+		scrollbar-width: none;
+	}
+
+	.preset-row::-webkit-scrollbar {
+		display: none;
+	}
+
+	.preset-chip {
+		flex: 0 0 auto;
+		height: 30px;
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		padding: 0 10px;
+		border: 1px solid var(--fds-divider-stroke-default);
+		border-radius: 999px;
+		background-color: transparent;
+		color: var(--fds-text-secondary);
+		font: inherit;
+		font-size: var(--fds-caption-font-size);
+		cursor: pointer;
+	}
+
+	.preset-chip:hover {
+		background-color: var(--fds-subtle-fill-secondary);
+		border-color: var(--fds-control-stroke-default);
+		color: var(--fds-text-primary);
+	}
+
+	.preset-chip:focus-visible {
+		outline: none;
+		box-shadow: var(--fds-focus-stroke);
+	}
+
+	.preset-dot {
+		flex: none;
 		width: 10px;
 		height: 10px;
 		border-radius: 50%;
-		display: inline-block;
-		margin-right: 6px;
+		border: 1px solid rgba(255, 255, 255, 0.18);
+	}
+
+	.empty-search {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: 6px;
+		padding: 24px 16px;
+		border: 1px dashed var(--fds-divider-stroke-default);
+		border-radius: var(--fds-control-corner-radius);
+		text-align: center;
+	}
+
+	/* --- CSS sekmesi -------------------------------------------------------- */
+	.code-card {
+		display: flex;
+		flex-direction: column;
+		gap: 10px;
+		padding: 12px;
+		border: 1px solid var(--fds-card-stroke-default);
+		border-radius: var(--fds-control-corner-radius);
+		background-color: var(--fds-card-background-default);
+	}
+
+	.code-title {
+		display: flex;
+		flex-direction: column;
+		gap: 2px;
+	}
+
+	.code-actions {
+		display: flex;
+		align-items: center;
+		gap: 4px;
+	}
+
+	.code-toolbar {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 6px;
+	}
+
+	/* Panel içindeki tüm slider'lar: daha görünür ray ve daha büyük topuz. */
+	.panel-scroll :global(.slider.orientation-horizontal) {
+		block-size: 28px;
+		min-block-size: 28px;
+	}
+
+	.panel-scroll :global(.slider-rail) {
+		block-size: 5px;
+		background-color: var(--fds-control-strong-stroke-default);
+	}
+
+	.panel-scroll :global(.slider.disabled .slider-rail),
+	.panel-scroll :global(.slider.disabled .slider-track) {
+		background-color: var(--fds-control-fill-disabled);
+	}
+
+	.panel-scroll :global(.slider-thumb) {
+		inline-size: 18px;
+		block-size: 18px;
+		background-color: var(--fds-solid-background-base);
+		box-shadow: 0 0 0 1px var(--fds-control-strong-stroke-default);
+	}
+
+	.panel-scroll :global(.slider-thumb:before) {
+		inline-size: 10px;
+		block-size: 10px;
+		background-color: var(--fds-accent-default);
+	}
+
+	.panel-scroll :global(.hue-slider .slider-rail) {
+		background: linear-gradient(
+			to right,
+			#f00 0%,
+			#ff0 17%,
+			#0f0 33%,
+			#0ff 50%,
+			#00f 67%,
+			#f0f 83%,
+			#f00 100%
+		) !important;
+	}
+
+	.panel-scroll :global(.hue-slider .slider-track) {
+		background: transparent !important;
+	}
+
+	:global(.menu-flyout-item.menu-danger) {
+		color: var(--fds-system-critical);
 	}
 
 	/* Seçici: üç yol alt alta ve eşit genişlikte. Yan yana dizilseydi en uzun

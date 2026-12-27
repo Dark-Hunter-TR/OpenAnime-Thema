@@ -143,6 +143,150 @@
 })();
 
 /**
+ * Canlı site token köprüsü.
+ *
+ * Editörün renk varsayılanları artık katalogdaki derleme anı değerlerinden
+ * değil, önizlemede açık olan openani.me sayfasının O ANKİ computed
+ * token'larından geliyor. Yılbaşında `:root[data-new-year]` accent rampasını
+ * beyaz/griye çevirdiğinde panel de aynı değerleri görür.
+ *
+ * Okuma sırasında editörün kendi `<style data-oa-preview>` etiketi geçici
+ * olarak devre dışı bırakılır: aksi hâlde kullanıcının özel vurgusu ya da
+ * kontrol override'ları sitenin gerçek varsayılanını maskelerdi. İşlem
+ * senkron olduğu için ekranda bir kare bile titreme olmaz.
+ */
+(function () {
+	var SNAPSHOT_EVENT = "oa://theme-snapshot";
+	var RAMP_TOKENS = [
+		"--fds-accent-light-3",
+		"--fds-accent-light-2",
+		"--fds-accent-light-1",
+		"--fds-accent-base",
+		"--fds-accent-dark-1",
+		"--fds-accent-dark-2",
+		"--fds-accent-dark-3"
+	];
+
+	function clean(value) {
+		return String(value == null ? "" : value).trim();
+	}
+
+	/** Bir değerdeki `var(--x[, yedek])` bağlarını token haritasından çözer. */
+	function resolveVars(value, map, depth) {
+		if (depth > 8 || value.indexOf("var(") < 0) return value;
+		var out = "";
+		var i = 0;
+		while (i < value.length) {
+			var at = value.indexOf("var(", i);
+			if (at < 0) {
+				out += value.slice(i);
+				break;
+			}
+			out += value.slice(i, at);
+			var start = at + 4;
+			var level = 1;
+			var j = start;
+			while (j < value.length && level > 0) {
+				var ch = value.charAt(j);
+				if (ch === "(") level++;
+				else if (ch === ")") level--;
+				j++;
+			}
+			var inner = value.slice(start, level === 0 ? j - 1 : j);
+			var comma = -1;
+			var nesting = 0;
+			for (var k = 0; k < inner.length; k++) {
+				var c = inner.charAt(k);
+				if (c === "(") nesting++;
+				else if (c === ")") nesting--;
+				else if (c === "," && nesting === 0) {
+					comma = k;
+					break;
+				}
+			}
+			var name = clean(comma >= 0 ? inner.slice(0, comma) : inner);
+			var fallback = comma >= 0 ? inner.slice(comma + 1).trim() : "";
+			var replacement = Object.prototype.hasOwnProperty.call(map, name) ? map[name] : fallback;
+			if (replacement) out += resolveVars(replacement, map, depth + 1);
+			else out += value.slice(at, j);
+			i = j;
+		}
+		return out;
+	}
+
+	function reply(requestId, payload) {
+		payload.id = requestId;
+		try {
+			window.__TAURI_INTERNALS__.invoke("plugin:event|emit", {
+				event: SNAPSHOT_EVENT,
+				payload: payload
+			});
+		} catch (e) {
+			// Köprü yoksa Rust tarafındaki bekleme zaman aşımına düşer.
+		}
+	}
+
+	window.__OA_THEME_SNAPSHOT__ = function (requestId, names) {
+		var root = document.documentElement;
+		var style = document.querySelector("style[data-oa-preview]");
+		var previousDisabled = null;
+		try {
+			if (style) {
+				previousDisabled = style.disabled;
+				style.disabled = true;
+			}
+
+			var computed = window.getComputedStyle(root);
+			var raw = {};
+			var list = Array.isArray(names) ? names.slice() : [];
+			for (var r = 0; r < RAMP_TOKENS.length; r++) list.push(RAMP_TOKENS[r]);
+			for (var i = 0; i < list.length; i++) {
+				var name = list[i];
+				if (typeof name !== "string" || name.indexOf("--fds-") !== 0) continue;
+				if (Object.prototype.hasOwnProperty.call(raw, name)) continue;
+				var value = clean(computed.getPropertyValue(name));
+				if (value) raw[name] = value;
+			}
+
+			var tokens = {};
+			for (var key in raw) {
+				if (Object.prototype.hasOwnProperty.call(raw, key)) {
+					tokens[key] = resolveVars(raw[key], raw, 0);
+				}
+			}
+			var ramp = [];
+			for (var m = 0; m < RAMP_TOKENS.length; m++) {
+				ramp.push(tokens[RAMP_TOKENS[m]] || "");
+			}
+
+			var mode;
+			if (root.classList && root.classList.contains("fds-theme-light")) mode = "light";
+			else if (root.classList && root.classList.contains("fds-theme-dark")) mode = "dark";
+			else if (window.matchMedia) {
+				mode = window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
+			} else {
+				mode = "dark";
+			}
+
+			reply(requestId, {
+				stage: "done",
+				ok: true,
+				ready: document.readyState !== "loading",
+				url: String(window.location.href || ""),
+				mode: mode,
+				newYear: root.hasAttribute("data-new-year"),
+				ramp: ramp,
+				tokens: tokens
+			});
+		} catch (e) {
+			reply(requestId, { stage: "error", ok: false, message: String(e) });
+		} finally {
+			if (style && previousDisabled !== null) style.disabled = previousDisabled;
+		}
+	};
+})();
+
+/**
  * Hesap köprüsü: openani.me'nin `/user` uç noktasını SAYFANIN KENDİSİNDEN çağırır.
  *
  * Neden Rust'tan (reqwest ile) değil de buradan?

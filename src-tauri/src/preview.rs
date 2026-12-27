@@ -40,6 +40,17 @@ const FALLBACK_TOP_OFFSET: f64 = 88.0;
 
 const INIT_JS: &str = include_str!("preview_init.js");
 
+/// Liquid Glass kırılma betiği: yalnızca OpenAnime Desktops'ta çalışacak
+/// JavaScript'in editör önizlemesindeki son hâli.
+///
+/// `None` iken hiçbir script enjekte edilmez. Sayfa geçişlerinde betiğin
+/// kaybolmaması için `on_page_load` bu state'ten yeniden uygular. Betiğin
+/// kendisi `preview_init.js` içinde değil, `src/lib/liquidGlass.ts`
+/// tarafından üretilir; böylece önizleme ile dışa aktarılan betik birebir aynı
+/// motoru kullanır.
+#[derive(Default)]
+pub struct LiquidGlassState(pub Mutex<Option<String>>);
+
 fn mode_str(mode: ThemeMode) -> &'static str {
     match mode {
         ThemeMode::System => "system",
@@ -84,6 +95,30 @@ pub fn request_api(app: &AppHandle, request_id: &str, path: &str) -> Result<(), 
             "window.__OA_API_FETCH__ && window.__OA_API_FETCH__({id}, {path})"
         ))
         .map_err(|e| format!("hesap köprüsü çağrılamadı: {e}"))
+}
+
+/// Canlı site token anlık görüntüsü köprüsünü tetikler
+/// (bkz. `preview_init.js` -> `__OA_THEME_SNAPSHOT__`).
+///
+/// `request_api` gibi sonucu doğrudan döndürmez: sayfa `oa://theme-snapshot`
+/// olayını yayınlar, `lib.rs` -> `snapshot_await` o olayı `request_id` ile
+/// eşleştirerek bekler. `tokens` yalnızca okunacak `--fds-*` adlarıdır ve
+/// `serde_json` ile güvenli JS dizisine çevrilir.
+pub fn request_snapshot(
+    app: &AppHandle,
+    request_id: &str,
+    tokens: &[String],
+) -> Result<(), String> {
+    let Some(webview) = app.get_webview(PREVIEW_LABEL) else {
+        return Err("önizleme webview'i bulunamadı".into());
+    };
+    let id = serde_json::to_string(request_id).unwrap_or_else(|_| "\"\"".into());
+    let list = serde_json::to_string(tokens).unwrap_or_else(|_| "[]".into());
+    webview
+        .eval(format!(
+            "window.__OA_THEME_SNAPSHOT__ && window.__OA_THEME_SNAPSHOT__({id}, {list})"
+        ))
+        .map_err(|e| format!("tema anlık görüntüsü köprüsü çağrılamadı: {e}"))
 }
 
 /// Giriş köprüsünü tetikler (bkz. `preview_init.js` -> `__OA_API_LOGIN__`).
@@ -197,10 +232,24 @@ pub fn create(app: &AppHandle, doc: &ThemeDoc) -> Result<(), Box<dyn std::error:
             if !matches!(payload.event(), PageLoadEvent::Finished) {
                 return;
             }
-            let state = webview.app_handle().state::<ThemeState>();
-            let Ok(doc) = state.0.lock() else { return };
-            eval_apply_css(&webview, &doc.emit_css());
-            eval_apply_mode(&webview, doc.mode);
+            let (css, mode) = {
+                let state = webview.app_handle().state::<ThemeState>();
+                let Ok(doc) = state.0.lock() else { return };
+                (doc.emit_css(), doc.mode)
+            };
+            eval_apply_css(&webview, &css);
+            eval_apply_mode(&webview, mode);
+
+            // Liquid Glass kırılma motoru sayfa geçişinde kaybolmasın.
+            let glass_state = webview.app_handle().state::<LiquidGlassState>();
+            let script = glass_state
+                .0
+                .lock()
+                .ok()
+                .and_then(|guard| guard.clone());
+            if let Some(script) = script {
+                let _ = webview.eval(script);
+            }
         });
 
     let webview = window
@@ -245,6 +294,21 @@ pub fn apply_mode(app: &AppHandle, mode: ThemeMode) {
     if let Some(webview) = app.get_webview(PREVIEW_LABEL) {
         eval_apply_mode(&webview, mode);
     }
+}
+
+/// Liquid Glass kırılma betiğini önizlemeye uygular.
+///
+/// Betik kendi içinde önce `window.__OA_LIQUID_GLASS__.destroy()` çağırıp
+/// eski motoru temizlediği için burada ayrı bir kaldırma yolu gerekmiyor.
+/// Önizleme webview'i henüz oluşturulmadıysa sessizce geçilir; state'e yazılan
+/// betik `on_page_load` sırasında zaten uygulanacak.
+pub fn apply_liquid_glass_script(app: &AppHandle, script: &str) -> Result<(), String> {
+    let Some(webview) = app.get_webview(PREVIEW_LABEL) else {
+        return Ok(());
+    };
+    webview
+        .eval(script.to_string())
+        .map_err(|e| format!("Liquid Glass betiği önizlemeye uygulanamadı: {e}"))
 }
 
 /// Editör panelinin ölçtüğü boşluğa webview'i oturtur.

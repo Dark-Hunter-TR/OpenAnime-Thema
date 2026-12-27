@@ -25,7 +25,10 @@
 	import Tooltip from "$lib/Tooltip.svelte";
 
 	import Icon from "$lib/Icon.svelte";
+	import RewindBadge from "$lib/RewindBadge.svelte";
 	import StatusBar from "$lib/StatusBar.svelte";
+	import type { RewindBadgeInfo } from "$lib/rewindBadge";
+	import { rewindTooltip } from "$lib/rewindBadge";
 	import {
 		accountLogout,
 		fetchAccountFollows,
@@ -109,11 +112,31 @@
 
 	// --- Rozetler ------------------------------------------------------------
 	//
-	// Bundle'ın TAMAMINDA yalnızca yedi rozet var; hepsi burada. Rozet
-	// bileşeni `src: "/assets/badges/" + name` kuruyor. Dosyaları uzaktan
-	// çekmek yerine `static/badges/` altına kopyaladık: uygulama çevrimdışıyken
-	// ya da site erişilemezken de kart bozulmasın diye.
+	// Güncel OpenAnime rozet seti (profil + yorum/kullanıcı kartı bileşenleri):
+	//   1. Geliştirici          developer.svg        (devIds / user.developer)
+	//   2. Yönetici             shield.svg           (user.admin)
+	//   3. Doğrulanmış Yükleyici uploader.svg        (user.verifiedUploader)
+	//   4. Fansub Yöneticisi    pencil.svg           (user.fansubStaff)
+	//   5. Erken Destekçi       early-supporter.svg  (user.earlySupporter)
+	//   6. OpenAnime+ Lite      lite-premium.svg     (premium.tier === 1)
+	//   7. OpenAnime+ Standard  standard-premium.svg (premium.tier === 2)
+	//   8. OpenAnime+ Pro       pro-premium.svg      (premium.tier === 3)
+	//   9. Eleştirmen 1–5       reviewer-1..5.svg    (user.reviewerTier 1..5)
+	//  10. Rewind rozeti        istemcide SVG üretilir (user.rewindBadge)
+	//
+	// SVG dosyaları `static/badges/` altında yerel kopya; Rewind rozeti ise
+	// sitenin deterministik üreticisinin portu (`$lib/rewindBadge.ts`).
 	const BADGE_BASE = "/badges/";
+
+	// İnceleme rozetleri: kaliteli inceleme sayısı arttıkça yükselen 5 kademe.
+	// Adlar sitenin `openanime-cW0Kv5Ff.js` modülünden birebir alındı.
+	const REVIEWER_BADGES: Record<number, { file: string; name: string }> = {
+		1: { file: "reviewer-1.svg", name: "Acemi Eleştirmen" },
+		2: { file: "reviewer-2.svg", name: "Eleştirmen" },
+		3: { file: "reviewer-3.svg", name: "Usta Eleştirmen" },
+		4: { file: "reviewer-4.svg", name: "Kıdemli Eleştirmen" },
+		5: { file: "reviewer-5.svg", name: "Efsane Eleştirmen" }
+	};
 
 	// Sitede "Geliştirici" rozeti iki farklı yerde iki farklı şekilde
 	// belirleniyor: profil sayfası sabit bir kimlik listesine bakıyor
@@ -132,8 +155,10 @@
 	]);
 
 	interface Badge {
-		file: string;
+		file?: string;
 		label: string;
+		/** Doluysa rozet statik SVG değil, Rewind rozeti görselidir. */
+		rewind?: RewindBadgeInfo;
 	}
 
 	function str(value: unknown): string {
@@ -144,21 +169,51 @@
 		return value === true;
 	}
 
+	function num(value: unknown): number | null {
+		const n = typeof value === "number" ? value : Number(value);
+		return Number.isFinite(n) ? n : null;
+	}
+
+	/** API'den gelen rewindBadge nesnesini güvenli biçime çevirir. */
+	function rewindInfo(raw: unknown): RewindBadgeInfo | null {
+		if (!raw || typeof raw !== "object") return null;
+		const o = raw as Record<string, unknown>;
+		const seed = num(o.seed);
+		const hue = num(o.hue);
+		if (seed === null || hue === null) return null;
+		return {
+			seed,
+			hue,
+			rarity: typeof o.rarity === "string" ? o.rarity : "common",
+			name: str(o.name),
+			year: typeof o.year === "number" || typeof o.year === "string" ? o.year : undefined,
+			share: num(o.share) ?? undefined,
+			behavior: str(o.behavior) || undefined,
+			href: str(o.href) || undefined
+		};
+	}
+
 	/**
 	 * Rozetleri sitedeki SIRAYLA ve aynı koşullarla üretir.
 	 *
 	 * Profil sayfasındaki koşullar (`.../profile` parçası):
-	 *   devIds.includes(user.id)  -> developer.svg        "Geliştirici"
-	 *   user.admin                -> shield.svg           "Yönetici"
-	 *   user.fansubStaff          -> pencil.svg           "Fansub Yöneticisi"
-	 *   user.earlySupporter       -> early-supporter.svg  "Erken Destekçi"
-	 *   user.premium.tier == 1    -> lite-premium.svg     "OpenAnime+ Lite Üyesi"
-	 *   user.premium.tier == 2    -> standard-premium.svg "OpenAnime+ Standard Üyesi"
-	 *   user.premium.tier == 3    -> pro-premium.svg      "OpenAnime+ Pro Üyesi"
+	 *   devIds.includes(user.id)     -> developer.svg        "Geliştirici"
+	 *   user.admin                   -> shield.svg           "Yönetici"
+	 *   user.verifiedUploader        -> uploader.svg         "Doğrulanmış Yükleyici"
+	 *   user.fansubStaff             -> pencil.svg           "Fansub Yöneticisi"
+	 *   user.earlySupporter          -> early-supporter.svg  "Erken Destekçi"
+	 *   user.premium.tier == 1       -> lite-premium.svg     "OpenAnime+ Lite Üyesi"
+	 *   user.premium.tier == 2       -> standard-premium.svg "OpenAnime+ Standard Üyesi"
+	 *   user.premium.tier == 3       -> pro-premium.svg      "OpenAnime+ Pro Üyesi"
+	 *   user.reviewerTier 1..5       -> reviewer-N.svg       "Acemi Eleştirmen" …
+	 *   user.rewindBadge             -> istemci SVG'si       "2026 Rewind: …"
 	 *
-	 * Yorum/kullanıcı kartı parçası aynı yedi rozeti kullanıyor ama düzleştirilmiş
-	 * alanlarla: `user.developer` ve `user.premiumTier`. Hangi şekil gelirse
-	 * gelsin doğru rozet çıksın diye ikisi de okunuyor.
+	 * Yorum/kullanıcı kartı parçası aynı rozetleri düzleştirilmiş alanlarla
+	 * kullanıyor: `user.developer`, `user.premiumTier`, `user.reviewerTier`.
+	 * Hangi şekil gelirse gelsin doğru rozet çıksın diye ikisi de okunuyor.
+	 *
+	 * Eleştirmen rozetinde `qualityReviewCount` varsa site ipucuna
+	 * "· N kaliteli inceleme" ekliyor; aynı metin korunuyor.
 	 *
 	 * Destekçilik iki ayrı eksen — karıştırılmamalı:
 	 *   • "Erken Destekçi" tek bir rozet, seviyesi yok (`earlySupporter` bayrağı).
@@ -174,6 +229,9 @@
 			list.push({ file: "developer.svg", label: "Geliştirici" });
 		}
 		if (bool(user.admin)) list.push({ file: "shield.svg", label: "Yönetici" });
+		if (bool(user.verifiedUploader) || bool(user.verified_uploader)) {
+			list.push({ file: "uploader.svg", label: "Doğrulanmış Yükleyici" });
+		}
 		if (bool(user.fansubStaff)) list.push({ file: "pencil.svg", label: "Fansub Yöneticisi" });
 		if (bool(user.earlySupporter)) {
 			list.push({ file: "early-supporter.svg", label: "Erken Destekçi" });
@@ -184,6 +242,24 @@
 		if (tier === 1) list.push({ file: "lite-premium.svg", label: "OpenAnime+ Lite Üyesi" });
 		if (tier === 2) list.push({ file: "standard-premium.svg", label: "OpenAnime+ Standard Üyesi" });
 		if (tier === 3) list.push({ file: "pro-premium.svg", label: "OpenAnime+ Pro Üyesi" });
+
+		const reviewerTier = num(user.reviewerTier ?? user.reviewer_tier) ?? 0;
+		const reviewer = REVIEWER_BADGES[reviewerTier];
+		if (reviewer) {
+			const count = num(user.qualityReviewCount ?? user.quality_review_count) ?? 0;
+			const label = count > 0 ? `${reviewer.name} · ${count} kaliteli inceleme` : reviewer.name;
+			list.push({ file: reviewer.file, label });
+		}
+
+		// Rewind rozeti: site tek bir `rewindBadge` nesnesi kullanıyor; ileride
+		// dizi gelirse (birden çok yıl) onu da desteklemek için dizi kabul ediliyor.
+		const rawRewind = user.rewindBadge ?? user.rewind_badge ?? user.rewindBadges;
+		const rewindItems = Array.isArray(rawRewind) ? rawRewind : rawRewind ? [rawRewind] : [];
+		for (const raw of rewindItems) {
+			const info = rewindInfo(raw);
+			if (!info) continue;
+			list.push({ label: rewindTooltip(info), rewind: info });
+		}
 
 		return list;
 	}
@@ -379,9 +455,13 @@
 						<TextBlock variant="titleLarge" class="text-primary">
 							{username || "Bilinmeyen kullanıcı"}
 						</TextBlock>
-						{#each badges as badge (badge.file)}
+						{#each badges as badge, i (badge.file ?? `rewind-${i}`)}
 							<Tooltip text={badge.label}>
-								<img class="badge" src={`${BADGE_BASE}${badge.file}`} alt={badge.label} />
+								{#if badge.rewind}
+									<RewindBadge badge={badge.rewind} size={24} />
+								{:else}
+									<img class="badge" src={`${BADGE_BASE}${badge.file}`} alt={badge.label} />
+								{/if}
 							</Tooltip>
 						{/each}
 					</div>

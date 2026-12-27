@@ -212,9 +212,27 @@
 			--error-border: hsl(357, 89%, 16%);
 			--error-text: hsl(358, 100%, 81%);
 
-			--oa-acrylic-fill: rgba(32, 32, 32, 96%);
-			--oa-acrylic-tint: linear-gradient(0deg, rgba(32, 32, 32, 50%), rgba(32, 32, 32, 50%));
+			/* openani.me canlı sitesinden alınan koyu yüzey renkleri:
+			   kenar çubuğu (mica zemini) #181a1e, sağdaki içerik alanları #232427. */
+			--oa-acrylic-fill: #181a1e;
+			--oa-acrylic-tint: none;
 		}
+	}
+
+	@media (prefers-color-scheme: dark) {
+		:global(html:not(.fds-theme-light)) {
+			--fds-solid-background-base: #232427;
+			--fds-solid-background-secondary: #181a1e;
+			--fds-solid-background-tertiary: #232427;
+			--oa-sidebar-border: transparent;
+		}
+	}
+
+	:global(html.fds-theme-dark) {
+		--fds-solid-background-base: #232427;
+		--fds-solid-background-secondary: #181a1e;
+		--fds-solid-background-tertiary: #232427;
+		--oa-sidebar-border: transparent;
 	}
 
 	:global(.fds-theme-light) {
@@ -255,8 +273,8 @@
 		--error-border: hsl(357, 89%, 16%);
 		--error-text: hsl(358, 100%, 81%);
 
-		--oa-acrylic-fill: rgba(32, 32, 32, 96%);
-		--oa-acrylic-tint: linear-gradient(0deg, rgba(32, 32, 32, 50%), rgba(32, 32, 32, 50%));
+		--oa-acrylic-fill: #181a1e;
+		--oa-acrylic-tint: none;
 	}
 
 	/* ==================================================================
@@ -475,5 +493,59 @@
 
 	:global(.text-tertiary) {
 		color: var(--fds-text-tertiary) !important;
+	}
+
+	/* ==================================================================
+	   Yılbaşı teması (`html[data-new-year]`)
+	   ==================================================================
+	   Token değerleri openani.me'nin canlı yılbaşı CSS'inden birebir
+	   alındı (`openanime-BD9tRnJg.css` → `:root[data-new-year]`).
+	   Sitede olduğu gibi accent rampası kışlık beyaz/griye döner, accent
+	   düğmeleri yılbaşı kırmızısına boyanır ve sol üstlerine çelenk
+	   süsü eklenir. `html[data-new-year]` seçicisi `:root` ve
+	   `.fds-theme-*` bloklarını özgüllükle yendiği için sıraya bağlı
+	   değildir. */
+	:global(html[data-new-year]) {
+		--fds-accent-light-3: 191, 0%, 100%;
+		--fds-accent-light-2: 199, 0%, 100%;
+		--fds-accent-light-1: 205, 0%, 49%;
+		--fds-accent-base: 206, 0%, 100%;
+		--fds-accent-dark-1: 209, 0%, 36%;
+		--fds-accent-dark-2: 215, 0%, 29%;
+		--fds-accent-dark-3: 226, 0%, 20%;
+		--fds-system-attention: var(--fds-accent-default);
+		--fds-christmas-dark: hsl(354, 58%, 47%);
+		--fds-christmas-green: hsl(145, 63%, 32%);
+		--fds-christmas-gold: hsl(43, 90%, 62%);
+		--about-banner: url("/xmas/about-banner.webp");
+	}
+
+	:global(html[data-new-year] .button.style-accent),
+	:global(html[data-new-year] .split-button.style-accent),
+	:global(html[data-new-year] .split-button-chevron.style-accent) {
+		--fds-text-on-accent-primary: white;
+		--fds-text-on-accent-secondary: hsla(0, 0%, 100%, 70%);
+		--fds-text-on-accent-disabled: var(--fds-text-on-accent-secondary);
+		--fds-text-on-accent-selected: var(--fds-text-on-accent-primary);
+		background-color: var(--fds-christmas-dark) !important;
+	}
+
+	:global(html[data-new-year] .button.style-accent.disabled),
+	:global(html[data-new-year] .split-button.style-accent.disabled),
+	:global(html[data-new-year] .split-button-chevron.style-accent.disabled) {
+		opacity: 0.5;
+	}
+
+	:global(html[data-new-year] .button.style-accent:not(.no-ornament):not(#chip))::after,
+	:global(html[data-new-year] .split-button.style-accent:not(.no-ornament):not(#chip))::after {
+		content: "";
+		position: absolute;
+		top: -20px;
+		left: -18px;
+		z-index: 5;
+		width: 36px;
+		height: 37px;
+		background: url("/xmas/ornament.webp") center / contain no-repeat;
+		pointer-events: none;
 	}
 </style>

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { Button, IconButton, Slider, TextBlock, TextBox, ToggleSwitch } from "fluent-svelte-extra";
+	import { openUrl } from "@tauri-apps/plugin-opener";
 	import Tooltip from "$lib/Tooltip.svelte";
 
 	import ColorField from "$lib/ColorField.svelte";
@@ -9,6 +10,11 @@
 	import SelectField from "$lib/SelectField.svelte";
 	import { CARD_TOKENS, FONT_PRESETS, MASCOT_SLOTS, TEXT_TOKENS } from "$lib/advanced";
 	import { LINK_TOKENS, SURFACE_TOKENS, SYSTEM_TOKENS } from "$lib/customization";
+	import {
+		LIQUID_GLASS_PRESETS,
+		LIQUID_GLASS_TARGET_GROUPS,
+		liquidGlassPresetValues
+	} from "$lib/liquidGlass";
 	import {
 		BADGE_INDEPENDENT_FIELDS,
 		SURFACE_OWNED_TOKENS,
@@ -53,7 +59,23 @@
 	 */
 	export let grouped = false;
 
+	/** Liquid Glass betiğini kopyalama/indirme eylemleri (+page'den gelir). */
+	export let onCopyGlassScript: () => void = () => {};
+	export let onSaveGlassScript: () => void = () => {};
+	export let glassScriptCopied = false;
+	export let glassScriptStatus = "";
+
 	let busy = "";
+
+	function applyGlassPreset(id: (typeof LIQUID_GLASS_PRESETS)[number]["id"]) {
+		const values = liquidGlassPresetValues(id);
+		adv.glass = {
+			...adv.glass,
+			...values,
+			on: true,
+			targets: { ...adv.glass.targets }
+		};
+	}
 
 	async function chooseInto(apply: (uri: string) => void, key: string) {
 		busy = key;
@@ -82,8 +104,11 @@
 	// varsayılanları. İçe aktarılmış bir temada bir bölümü kapatıp açmak
 	// temanın değerlerini site varsayılanlarıyla değiştiriyordu: kullanıcı
 	// yalnızca aç-kapa yapıyor, logosunun yazı tipi ve rengi gidiyordu.
+	$: if (!adv.glass.on) adv.glass = structuredClone(baseline.glass);
 	$: if (!adv.text.on) adv.text.colors = structuredClone(baseline.text.colors);
-	$: if (!adv.cards.on) adv.cards.colors = structuredClone(baseline.cards.colors);
+	// Kartlarda yalnızca renkler değil glowColor da accent'ten türeyiyor; bölüm
+	// kapalıyken canlı rampa/mevsim değişiminde bütün tabanı tazele.
+	$: if (!adv.cards.on) adv.cards = structuredClone(baseline.cards);
 	$: if (!adv.surface.on) adv.surface.colors = structuredClone(baseline.surface.colors);
 	$: if (!adv.links.on) adv.links.colors = structuredClone(baseline.links.colors);
 	$: if (!adv.system.on) adv.system.colors = structuredClone(baseline.system.colors);
@@ -96,6 +121,9 @@
 	$: if (!adv.banner.on) adv.banner = structuredClone(baseline.banner);
 	$: if (!adv.scrollbar.on) adv.scrollbar = structuredClone(baseline.scrollbar);
 	$: if (!adv.comments.on) adv.comments = structuredClone(baseline.comments);
+	// Oynatıcıda ray/topuz/aktif bölüm renkleri accent'e bağlı; kapalıyken
+	// canlı taban değişince eski statik maviyle kalmasın.
+	$: if (!adv.player.on) adv.player = structuredClone(baseline.player);
 
 	$: sizedMascots = MASCOT_SLOTS.filter((s) => s.size !== null);
 </script>
@@ -103,6 +131,157 @@
 {#if grouped}<h3 class="group">Genel görünüm</h3>{/if}
 
 <slot name="accent" />
+
+{#if show("glass")}
+<Section icon="drop" title="Liquid Glass" onReset={reset("glass")}>
+	<StatusBar
+		severity="caution"
+		title="Yalnızca editör önizlemesi ve OpenAnime Desktops'ta çalışır"
+		message="Gerçek Liquid Glass kırılması (kenar merceği) JavaScript enjeksiyonu gerektirir. Bu yüzden editörün önizlemesinde ve kendi OpenAnime Desktops uygulamanızda görünür; openani.me web sitesinde ve resmi OpenAnime Desktop uygulamasında çalışmaz. O ortamlarda CSS cam geri dönüşü (blur + kenar parlaması) görünür."
+		closable={false}
+	/>
+
+	<div class="glass-reference">
+		<TextBlock variant="caption" class="text-secondary">
+			Apple'ın Liquid Glass materyali: kenarda kırılan ışık, yönlü spekülar highlight,
+			arkaya göre uyarlanan ton ve yumuşak gölge. Canlı JS katmanı cam yüzeylere imleçle
+			hareket eden ışık, sürekli prizma akışı, basmada yaylanma ve isteğe bağlı prizmatik
+			cam lens ekler.
+		</TextBlock>
+		<Button
+			variant="hyperlink"
+			on:click={() => openUrl("https://liquidglassdesign.com/").catch(() => {})}
+		>
+			liquidglassdesign.com
+		</Button>
+	</div>
+
+	<ToggleSwitch bind:checked={adv.glass.on}>Liquid Glass efektini etkinleştir</ToggleSwitch>
+
+	{#if adv.glass.on}
+		<div class="glass-presets" role="group" aria-label="Liquid Glass hazır ayarları">
+			{#each LIQUID_GLASS_PRESETS as preset}
+				<button
+					type="button"
+					class="glass-preset"
+					title={preset.hint}
+					on:click={() => applyGlassPreset(preset.id)}
+				>
+					{preset.name}
+				</button>
+			{/each}
+		</div>
+		<TextBlock variant="caption" class="text-secondary">
+			Regular çoğu yüzey için önerilir. Clear yalnızca fotoğraf/video üzerindeki yüzen
+			öğelerde; Tinted yalnızca tek bir birincil eylemi öne çıkarmak için kullanılmalıdır.
+		</TextBlock>
+
+		<ColorField
+			spec={{
+				token: "--oa-liquid-glass-tint",
+				label: "Cam tonu",
+				hint: "Arkadaki içeriği boyayan yarı saydam renk; büyük yüzeylerde (sidebar, menü) otomatik olarak daha opak uygulanır",
+				alpha: true,
+				defaultAlpha: 14
+			}}
+			bind:hex={adv.glass.tint.hex}
+			bind:alpha={adv.glass.tint.alpha}
+		/>
+
+		<!-- svelte-ignore a11y-label-has-associated-control -->
+		<label>
+			<TextBlock variant="caption">Bulanıklık — {adv.glass.blur}px</TextBlock>
+			<Slider bind:value={adv.glass.blur} min={0} max={24} step={1} suffix="px" />
+		</label>
+		<!-- svelte-ignore a11y-label-has-associated-control -->
+		<label>
+			<TextBlock variant="caption">Doygunluk — %{adv.glass.saturate}</TextBlock>
+			<Slider bind:value={adv.glass.saturate} min={100} max={200} step={5} suffix="%" />
+		</label>
+		<!-- svelte-ignore a11y-label-has-associated-control -->
+		<label>
+			<TextBlock variant="caption">Kırılma gücü — {adv.glass.refract}</TextBlock>
+			<Slider bind:value={adv.glass.refract} min={0} max={120} step={2} suffix="" />
+		</label>
+		<!-- svelte-ignore a11y-label-has-associated-control -->
+		<label>
+			<TextBlock variant="caption">Kenar bölgesi (bezel) — {adv.glass.bezel}px</TextBlock>
+			<Slider bind:value={adv.glass.bezel} min={0} max={48} step={1} suffix="px" />
+		</label>
+		<!-- svelte-ignore a11y-label-has-associated-control -->
+		<label>
+			<TextBlock variant="caption">Işık parlaması — %{adv.glass.specular}</TextBlock>
+			<Slider bind:value={adv.glass.specular} min={0} max={100} step={1} suffix="%" />
+		</label>
+		<!-- svelte-ignore a11y-label-has-associated-control -->
+		<label>
+			<TextBlock variant="caption">Karartma (parlak zemin) — %{adv.glass.dim}</TextBlock>
+			<Slider bind:value={adv.glass.dim} min={0} max={35} step={1} suffix="%" />
+		</label>
+		<TextBlock variant="caption" class="text-secondary">
+			Clear varyantı parlak fotoğraf/video üzerindeyken Apple yaklaşık %35 koyu karartma
+			önerir. Merkez metnini okunmaz hale getiriyorsa karartmayı artırın veya Regular'a
+			dönün.
+		</TextBlock>
+
+		<TextBlock variant="bodyStrong">Etkileşim & animasyon</TextBlock>
+		<ToggleSwitch bind:checked={adv.glass.lens}>
+			İmleci takip eden prizmatik cam lens
+		</ToggleSwitch>
+		<TextBlock variant="caption" class="text-secondary">
+			Lens yumuşak bir yay ile imleci takip eder, hareket ederken hızına göre hafifçe
+			uzar ve tıklarken sıkışır. Arkasındaki canlı içeriği gerçek SVG kırılmasıyla büker.
+			Azaltılmış hareket tercihinde otomatik kapanır.
+		</TextBlock>
+
+		<TextBlock variant="bodyStrong">Uygulanacak yüzeyler</TextBlock>
+		<div class="glass-targets">
+			{#each LIQUID_GLASS_TARGET_GROUPS as target}
+				<label class="glass-target" title={target.hint}>
+					<input type="checkbox" bind:checked={adv.glass.targets[target.id]} />
+					<span>{target.label}</span>
+				</label>
+			{/each}
+		</div>
+		<TextBlock variant="caption" class="text-secondary">
+			Varsayılanlar navigasyon/kontrol katmanını hedefler. "Kart başlık camı" kartın
+			altındaki yazı panelini posterin üzerinde cam yapar; başlık/puan gibi küçük
+			metinleri en yoğun posterlerde kontrol edin.
+		</TextBlock>
+
+		<TextBlock variant="bodyStrong">Erişilebilirlik</TextBlock>
+		<ToggleSwitch bind:checked={adv.glass.solid}>
+			Saydamlığı azalt — katı paneller kullan
+		</ToggleSwitch>
+		<TextBlock variant="caption" class="text-secondary">
+			Azaltılmış saydamlık, yüksek kontrast veya Windows yüksek kontrast modu açıkken katı
+			paneller zaten otomatik devreye girer; bu anahtar aynı davranışı elle zorlar.
+		</TextBlock>
+
+		<div class="glass-script">
+			<TextBlock variant="bodyStrong">OpenAnime Desktops betiği</TextBlock>
+			<TextBlock variant="caption" class="text-secondary">
+				CSS geri dönüşü her yerde çalışır. Betik editörün önizlemesine otomatik uygulanır;
+				gerçek kırılma için kopyalayıp kendi OpenAnime Desktops uygulamanıza da ekleyin.
+				Dosyayı düzenli tutmak için JS betiğini indirebilirsiniz.
+			</TextBlock>
+			<div class="row">
+				<Button on:click={onCopyGlassScript}>
+					<Icon name="save" size={14} /><span class="gap">
+						{glassScriptCopied ? "Kopyalandı ✓" : "Betiği kopyala"}
+					</span>
+				</Button>
+				<Button on:click={onSaveGlassScript}>
+					<Icon name="download" size={14} /><span class="gap">JS indir</span>
+				</Button>
+			</div>
+			{#if glassScriptStatus}
+				<TextBlock variant="caption" class="text-secondary">{glassScriptStatus}</TextBlock>
+			{/if}
+		</div>
+	{/if}
+</Section>
+{/if}
 
 {#if show("text")}
 <Section icon="focus" title="Yazı renkleri" onReset={reset("text")}>
@@ -924,5 +1103,76 @@
 		height: 28px;
 		width: 28px;
 		object-fit: contain;
+	}
+
+	/* --- Liquid Glass ------------------------------------------------------ */
+	.glass-reference {
+		display: flex;
+		flex-direction: column;
+		align-items: flex-start;
+		gap: 2px;
+	}
+
+	.glass-presets {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 6px;
+	}
+
+	.glass-preset {
+		height: 30px;
+		padding: 0 12px;
+		border: 1px solid var(--fds-divider-stroke-default);
+		border-radius: 999px;
+		background-color: transparent;
+		color: var(--fds-text-secondary);
+		font: inherit;
+		font-size: var(--fds-caption-font-size);
+		cursor: pointer;
+	}
+
+	.glass-preset:hover {
+		background-color: var(--fds-subtle-fill-secondary);
+		border-color: var(--fds-control-stroke-default);
+		color: var(--fds-text-primary);
+	}
+
+	.glass-preset:focus-visible {
+		outline: none;
+		box-shadow: var(--fds-focus-stroke);
+	}
+
+	.glass-targets {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: 6px;
+	}
+
+	.glass-target {
+		flex-direction: row;
+		align-items: center;
+		gap: 7px;
+		padding: 7px 9px;
+		border: 1px solid var(--fds-divider-stroke-default);
+		border-radius: var(--fds-control-corner-radius);
+		font-size: var(--fds-caption-font-size);
+		color: var(--fds-text-primary);
+		cursor: pointer;
+	}
+
+	.glass-target:hover {
+		background-color: var(--fds-subtle-fill-secondary);
+	}
+
+	.glass-target input {
+		accent-color: var(--fds-accent-default);
+		margin: 0;
+	}
+
+	.glass-script {
+		display: flex;
+		flex-direction: column;
+		gap: 6px;
+		padding-top: 2px;
 	}
 </style>

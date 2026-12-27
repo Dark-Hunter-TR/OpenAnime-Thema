@@ -24,6 +24,7 @@
 	import Icon from "$lib/Icon.svelte";
 	import { isEnter } from "$lib/events";
 	import { formatUpdated, type ProjectSummary } from "$lib/projects";
+	import { newYearActive, newYearTargetYear, seasonalImage } from "$lib/newYear";
 
 	export let projects: ProjectSummary[] = [];
 	export let onOpen: (id: string) => void;
@@ -92,15 +93,37 @@
 	// Diyaloğun kendisi `GithubImportDialog.svelte`'de: Editör'e açık proje
 	// olmadan girildiğinde `+page.svelte` de aynı diyaloğu açıyor.
 	let importOpen = false;
+
+	$: nyYear = newYearTargetYear();
 </script>
 
 <div class="page" use:unclip>
-	<header class="head">
-		<TextBlock variant="title">Ana Sayfa</TextBlock>
-		<TextBlock variant="body" class="text-secondary">
-			Kayıtlı bir temayı açın, sıfırdan yeni bir tane oluşturun ya da GitHub'dan içe aktarın.
-		</TextBlock>
-	</header>
+	{#if $newYearActive}
+		<!-- Yılbaşı afişi: openani.me'nin yılbaşı hero görseli + Antigravity
+		     tarzı cam hap/ortam ışıması + Claude tarzı serif başlık. -->
+		<section class="ny-hero" aria-label="Yeni yıl">
+			<img class="ny-art" src="/new-year/hero-desktop.webp" alt="" draggable="false" />
+			<div class="ny-scrim"></div>
+			<div class="ny-copy">
+				<span class="ny-pill">
+					<img src="/xmas/ornament.webp" alt="" draggable="false" />
+					Yeni Yıl {nyYear}
+				</span>
+				<h1 class="ny-title">Yeni yıl, yeni temalar</h1>
+				<p class="ny-text">
+					OpenAnime'nin yılbaşı havasını kendi temanla yakala. Kayıtlı bir temayı aç,
+					sıfırdan yeni bir tane oluştur ya da GitHub'dan içe aktar.
+				</p>
+			</div>
+		</section>
+	{:else}
+		<header class="head">
+			<TextBlock variant="title">Ana Sayfa</TextBlock>
+			<TextBlock variant="body" class="text-secondary">
+				Kayıtlı bir temayı açın, sıfırdan yeni bir tane oluşturun ya da GitHub'dan içe aktarın.
+			</TextBlock>
+		</header>
+	{/if}
 
 	<section class="section">
 		<TextBlock variant="bodyStrong">Başla</TextBlock>
@@ -141,7 +164,14 @@
 				`type-body-strong` başlık ve `type-caption` + ikincil renkte açıklama.
 			-->
 			<div class="empty">
-				<span class="empty-icon"><Icon name="emptyThemes" size={48} /></span>
+				<!-- Güncel Setsuki maskotu (openani.me'nin boş durum görseli);
+				     yılbaşında CSS/store üzerinden Noel şapkalı xmas/pen.webp'e döner. -->
+				<img
+					class="empty-mascot"
+					src={seasonalImage("chibiPen", $newYearActive)}
+					alt=""
+					draggable="false"
+				/>
 				<TextBlock variant="bodyStrong">Henüz kayıtlı tema yok</TextBlock>
 				<TextBlock variant="caption" class="text-secondary">
 					Bir tema oluşturup editörde "Projeyi kaydet" dediğinizde burada listelenir.
@@ -278,6 +308,128 @@
 		display: flex;
 		flex-direction: column;
 		gap: 4px;
+	}
+
+	.ny-hero {
+		position: relative;
+		display: flex;
+		align-items: center;
+		/* openani.me ana sayfa afişiyle aynı ölçek: clamp(300px, 75vh, 800px). */
+		height: clamp(300px, 75vh, 800px);
+		border-radius: var(--fds-overlay-corner-radius);
+		border: 1px solid var(--fds-card-stroke-default);
+		box-shadow: var(--fds-card-shadow);
+		overflow: hidden;
+		background-color: #0a1530;
+		isolation: isolate;
+	}
+
+	.ny-art {
+		position: absolute;
+		inset: 0;
+		width: 100%;
+		height: 100%;
+		object-fit: cover;
+		/* Yılbaşı hero görselinin üst bandını (ay, aurora, Noel şapkalı
+		   Setsuki) göster; alt köy manzarası kırpılabilir. */
+		object-position: center 15%;
+		display: block;
+		z-index: -2;
+	}
+
+	.ny-scrim {
+		position: absolute;
+		inset: 0;
+		z-index: -1;
+		background:
+			linear-gradient(
+				90deg,
+				rgba(7, 14, 34, 0.92) 0%,
+				rgba(7, 14, 34, 0.72) 34%,
+				rgba(7, 14, 34, 0.22) 62%,
+				rgba(7, 14, 34, 0) 82%
+			),
+			linear-gradient(0deg, rgba(7, 14, 34, 0.55) 0%, transparent 48%);
+	}
+
+	.ny-copy {
+		display: flex;
+		flex-direction: column;
+		align-items: flex-start;
+		gap: 10px;
+		max-width: 60%;
+		padding: 36px 40px;
+		color: #ffffff;
+	}
+
+	.ny-pill {
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
+		padding: 3px 11px 3px 4px;
+		border-radius: 999px;
+		background: rgba(9, 19, 44, 0.52);
+		border: 1px solid rgba(187, 226, 255, 0.3);
+		backdrop-filter: blur(8px);
+		-webkit-backdrop-filter: blur(8px);
+		color: #d8ecff;
+		font-size: 10px;
+		font-weight: 700;
+		letter-spacing: 1.2px;
+		text-transform: uppercase;
+	}
+
+	.ny-pill img {
+		width: 20px;
+		height: 20px;
+		object-fit: contain;
+	}
+
+	/* openani.me'nin yılbaşı başlığı ile birebir: Shantell Sans Variable,
+	   700, 40px / 1.15 (mobilde 30px). */
+	.ny-title {
+		margin: 0;
+		font-family: "Shantell Sans Variable", var(--fds-font-family-display);
+		font-size: 40px;
+		font-weight: 700;
+		line-height: 1.15;
+		letter-spacing: 0;
+		text-wrap: balance;
+		text-shadow: 0 2px 14px rgba(0, 0, 0, 0.45);
+	}
+
+	.ny-text {
+		margin: 0;
+		max-width: 44ch;
+		font-size: 14px;
+		line-height: 1.45;
+		color: #deeaf7;
+		text-wrap: balance;
+		text-shadow: 0 1px 5px rgba(0, 0, 0, 0.45);
+	}
+
+	@media (max-width: 760px) {
+		.ny-hero {
+			height: clamp(260px, 55vh, 420px);
+		}
+
+		.ny-copy {
+			max-width: 100%;
+			padding: 18px 20px;
+		}
+
+		.ny-title {
+			font-size: 30px;
+		}
+
+		.ny-scrim {
+			background: linear-gradient(
+				90deg,
+				rgba(7, 14, 34, 0.93) 0%,
+				rgba(7, 14, 34, 0.68) 55%,
+				rgba(7, 14, 34, 0.25) 100%
+			);
+		}
 	}
 
 	.section {
@@ -430,11 +582,17 @@
 		text-align: center;
 	}
 
-	/* Boş durum ikonu üçüncül renkte; metin renginden bağımsız olması şart,
-	   yoksa başlıkla aynı beyazlıkta olup dikkati ondan çalıyor. */
-	.empty-icon {
-		display: inline-flex;
-		color: var(--fds-text-tertiary);
+	/* Boş durumdaki Setsuki maskotu: openani.me'nin güncel boş durum görseli
+	   (`setsuki/chibi/pen.png`; yılbaşında `xmas/pen.webp`). */
+	.empty-mascot {
+		width: 150px;
+		max-width: 46%;
+		height: auto;
+		object-fit: contain;
+		user-select: none;
+		pointer-events: none;
+		-webkit-user-drag: none;
+		filter: drop-shadow(0 8px 18px rgba(0, 0, 0, 0.22));
 	}
 
 	label {

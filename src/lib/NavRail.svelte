@@ -16,6 +16,7 @@
 	import Icon from "$lib/Icon.svelte";
 	import type { IconName } from "$lib/icons";
 	import type { NavId } from "$lib/nav";
+	import { newYearActive } from "$lib/newYear";
 
 	interface NavEntry {
 		id: NavId;
@@ -79,7 +80,10 @@
 	}
 </script>
 
-<nav class="sidebar no-select">
+<nav class="sidebar no-select" class:new-year={$newYearActive}>
+	{#if $newYearActive}
+		<img class="ny-holly" src="/xmas/ornament.webp" alt="" aria-hidden="true" draggable="false" />
+	{/if}
 	<div id="top" class="group" role="group">
 		{#each TOP as entry (entry.id)}
 			{@const selected = aboutOpen ? false : current === entry.id}
@@ -139,9 +143,24 @@
 		background-image: var(--oa-acrylic-tint);
 		backdrop-filter: blur(20px);
 		-webkit-backdrop-filter: blur(20px);
-		border-right: 1px solid var(--fds-card-stroke-default);
+		border-right: 1px solid var(--oa-sidebar-border, var(--fds-card-stroke-default));
 		user-select: none;
 		-webkit-user-select: none;
+	}
+
+	.ny-holly {
+		position: absolute;
+		top: 5px;
+		right: 4px;
+		width: 19px;
+		height: 19px;
+		object-fit: contain;
+		pointer-events: none;
+		user-select: none;
+		-webkit-user-drag: none;
+		filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.35));
+		transform: rotate(-14deg);
+		z-index: 2;
 	}
 
 	.group {

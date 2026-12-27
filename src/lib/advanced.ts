@@ -7,6 +7,7 @@
  */
 
 import type { ColorTokenSpec } from "$lib/customization";
+import { LIQUID_GLASS_TARGET_GROUPS } from "$lib/liquidGlass";
 
 // --- Metin ve odak (3 temada --fds-text-primary / -secondary eziliyor) ------
 
@@ -167,6 +168,13 @@ export const RELEASED_TEXT_SELECTOR = ".released-badge::after";
 
 export const ENHANCED_TEXT_HIDE_SELECTOR = ".enhanced-highlight .text-block";
 export const ENHANCED_TEXT_SELECTOR = ".enhanced-highlight::after";
+/**
+ * Anime kartındaki "4K Kalitesinde!" şeridi: sitenin `.enhanced-highlight`
+ * kuralı 10px/14px dese de içindeki `.text-block.type-caption` 12px/16px/600
+ * hesaplanıyor. Detay sayfasındaki hap varyantı ise 12px/12px/400 kalıyor;
+ * iki varyantı ayırmadan tek ölçü vermek font/boyut kaybına yol açıyordu.
+ */
+export const ENHANCED_CARD_TEXT_SELECTOR = ".anime-card .enhanced-highlight::after";
 
 // --- Profil fotoğrafı -------------------------------------------------------
 
@@ -419,6 +427,7 @@ export const KNOWN_SELECTORS: string[] = [
 	RELEASED_TEXT_SELECTOR,
 	ENHANCED_TEXT_HIDE_SELECTOR,
 	ENHANCED_TEXT_SELECTOR,
+	ENHANCED_CARD_TEXT_SELECTOR,
 	AVATAR_SELECTOR,
 	BANNER_SELECTED_SELECTOR,
 	BANNER_PROGRESS_SELECTOR,
@@ -450,7 +459,12 @@ export const KNOWN_SELECTORS: string[] = [
 	".banner.gradient-scene",
 	".scene-inner-content:has(.new-playlist)>.banner.gradient-scene",
 	// Maskot yuvaları: her biri ayrı bir selector taşıyor.
-	...MASCOT_SLOTS.map((slot) => slot.selector)
+	...MASCOT_SLOTS.map((slot) => slot.selector),
+	// Liquid Glass yüzey grupları — `buildLiquidGlassRules` bu seçicileri
+	// kural anahtarı olarak üretiyor; sahiplik temizliği için burada olmalı.
+	...LIQUID_GLASS_TARGET_GROUPS.flatMap((target) =>
+		target.cssSelector ? [target.selector, target.cssSelector] : [target.selector]
+	)
 ];
 
 /** Temalarda kullanılan hazır Google Fonts seçenekleri. */

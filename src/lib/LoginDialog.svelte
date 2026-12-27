@@ -53,11 +53,13 @@
 	 * gelir gelmez siliniyor. Dönen erişim token'ı uygulamaya hiç uğramıyor —
 	 * sayfa onu doğrudan çereze yazıyor.
 	 */
+	import { onDestroy } from "svelte";
 	import { Button, ProgressRing, TextBlock, TextBox } from "fluent-svelte-extra";
 	import { circOut } from "svelte/easing";
 	import { fade, scale } from "svelte/transition";
 
 	import { accountLogin, accountQrNext, loginErrorText, stopAccountQr } from "$lib/theme";
+	import { newYearActive, seasonalImage } from "$lib/newYear";
 
 	export let open = false;
 	export let onClose: () => void;
@@ -149,6 +151,29 @@
 		reset();
 		onClose();
 	}
+
+	/**
+	 * Diyalog `open` prop'u üzerinden dışarıdan kapatıldığında da (ör. oturum
+	 * durumu yoklaması girişi görüp modalı kapattığında) iç durumu temizle.
+	 *
+	 * Eskiden temizlik yalnızca `close()`/`reset()` içindeydi; dışarıdan
+	 * kapatılan bir diyalogda QR döngüsü ve SSE akışı arkada açık kalıyor,
+	 * bir sonraki açılışta eski adım geri geliyordu.
+	 */
+	let wasOpen = open;
+	$: if (open !== wasOpen) {
+		wasOpen = open;
+		if (!open) {
+			submitRun++;
+			busy = false;
+			reset();
+		}
+	}
+
+	onDestroy(() => {
+		submitRun++;
+		stopQr();
+	});
 
 	function requestClose() {
 		if (closable) close();
@@ -326,14 +351,20 @@
 			<div id="page">
 				<!-- Sitedeki `#background`: soldaki tam yükseklikte görsel.
 				     Kaynak `static/login-banner.jpg` — sitenin kendi dosyasının
-				     kopyası. Uzaktan (`https://openani.me/login-banner.jpg`)
-				     çekmek de mümkündü ama o zaman çevrimdışıyken boş kalırdı. -->
+				     kopyası. Yılbaşında openani.me'nin yaptığı gibi
+				     `xmas/login-banner.webp` (Noel şapkalı Setsuki) ile değişir. -->
 				<div id="background">
-					<img alt="" src="/login-banner.jpg" />
+					<img alt="" src={seasonalImage("loginBanner", $newYearActive)} />
 				</div>
 
 				<div id="auth">
 					<div id="box">
+						{#if $newYearActive}
+							<div class="ny-chip">
+								<img src="/xmas/ornament.webp" alt="" draggable="false" />
+								<span>Yeni yılınız kutlu olsun</span>
+							</div>
+						{/if}
 						{#if needsVerify}
 							<h3 class="text-block type-title">Son bir adım</h3>
 							<span class="text-block type-body text-tertiary">
@@ -563,6 +594,26 @@
 		width: clamp(20rem, 80%, 30rem);
 		max-height: 100%;
 		overflow-y: auto;
+	}
+
+	.ny-chip {
+		display: inline-flex;
+		align-items: center;
+		gap: 5px;
+		padding: 2px 10px 2px 4px;
+		border-radius: 999px;
+		border: 1px solid rgba(189, 50, 64, 0.3);
+		background: linear-gradient(120deg, rgba(189, 50, 64, 0.14), rgba(49, 134, 255, 0.1));
+		color: var(--fds-text-secondary);
+		font-size: 11px;
+		font-weight: 500;
+		white-space: nowrap;
+	}
+
+	.ny-chip img {
+		width: 20px;
+		height: 20px;
+		object-fit: contain;
 	}
 
 	.qr-frame {

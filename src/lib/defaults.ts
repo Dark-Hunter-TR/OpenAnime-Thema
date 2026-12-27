@@ -3,9 +3,12 @@
  *
  * İki tür varsayılan var ve ikisi de tahmin değil:
  *
- * 1. **Token varsayılanları** — `catalog.generated.ts` üzerinden
- *    fluent-svelte-extra'nın `theme.css` / `switchable.css` dosyalarından
- *    okunur. Moda (açık/koyu) ve o anki accent rampasına göre çözülür.
+ * 1. **Token varsayılanları** — öncelikle önizlemede açık olan openani.me'nin
+ *    CANLI computed token'larından (`liveTheme.ts` -> `LiveTokenMap`) okunur;
+ *    böylece yılbaşı gibi mevsimsel kurallar ve site güncellemeleri panele
+ *    anında yansır. Canlı değer yoksa `catalog.generated.ts` üzerinden
+ *    fluent-svelte-extra'nın `theme.css` / `switchable.css` dosyalarına
+ *    düşülür. Accent'e bağlı şablonlar her zaman o anki `ramp` ile çözülür.
  *
  * 2. **Sayısal/yapısal varsayılanlar** — openani.me'nin canlı CSS
  *    bundle'larından ölçülmüştür. Her birinin yanında hangi kuraldan geldiği
@@ -17,13 +20,14 @@
 
 import { FDS_TOKENS } from "$lib/catalog.generated";
 import { resolveTokenDefault, type ColorTokenSpec } from "$lib/customization";
+import type { LiveTokenMap } from "$lib/liveTheme";
 
 export interface ColorState {
 	hex: string;
 	alpha: number;
 }
 
-/** Bir token'ın o moddaki HAM varsayılanı (henüz `var()` çözülmemiş). */
+/** Bir token'ın o moddaki HAM katalog varsayılanı (henüz `var()` çözülmemiş). */
 export function catalogDefault(token: string, mode: string): string | undefined {
 	const info = FDS_TOKENS.find((t) => t.name === token);
 	if (!info) return undefined;
@@ -37,19 +41,44 @@ export function catalogDefault(token: string, mode: string): string | undefined 
 }
 
 /**
+ * Bir token'ın o anki site varsayılanı.
+ *
+ * Öncelik sırası:
+ *   1. Katalogdaki tanım accent'e `var(--fds-accent-*)` ile bağlıysa o şablon
+ *      korunur ve ÇAĞIRANIN `ramp`ı ile çözülür. Bu şart: kullanıcı vurgu
+ *      kaydırıcısını oynattığında bağlantı/metin/hover renkleri yeni rampayı
+ *      takip etmeli, canlı siteden donmuş eski accent rengine yapışmamalı.
+ *   2. Aksi hâlde preview'den okunan canlı computed değer kullanılır. Yılbaşı
+ *      gibi dönemsel kurallar (ör. `--fds-system-attention`) buradan gelir.
+ *   3. Canlı değer yoksa katalog varsayılanına düşülür.
+ */
+export function siteDefault(
+	token: string,
+	mode: string,
+	liveTokens?: LiveTokenMap
+): string | undefined {
+	const staticRaw = catalogDefault(token, mode);
+	if (staticRaw && /var\(--fds-accent-/.test(staticRaw)) return staticRaw;
+	const live = liveTokens?.[token]?.trim();
+	return live || staticRaw;
+}
+
+/**
  * Tek bir token'ı kontrol değerine çevirir.
  *
  * Çözülemeyen tek durum, varsayılanın kendisinin bir `var()` zinciri olması —
- * o zaman `fallbackAlpha` ile beyaza düşüyoruz. Kullanıcı zaten o alanı
- * açtığında kendi rengini seçecek.
+ * o zaman `fallbackAlpha` ile beyaza düşüyoruz. Canlı değer bozuk/okunamaz
+ * çıkarsa sessizce beyaza düşmek yerine katalog yedeği denenir.
  */
 export function seedColor(
 	token: string,
 	mode: string,
 	ramp: string[],
-	fallbackAlpha = 100
+	fallbackAlpha = 100,
+	liveTokens?: LiveTokenMap
 ): ColorState {
 	return (
+		resolveTokenDefault(siteDefault(token, mode, liveTokens), ramp) ??
 		resolveTokenDefault(catalogDefault(token, mode), ramp) ?? {
 			hex: "#ffffff",
 			alpha: fallbackAlpha
@@ -58,8 +87,13 @@ export function seedColor(
 }
 
 /** Bir spec listesinin tamamını tohumlar. */
-export function seedColors(specs: ColorTokenSpec[], mode: string, ramp: string[]): ColorState[] {
-	return specs.map((spec) => seedColor(spec.token, mode, ramp, spec.defaultAlpha));
+export function seedColors(
+	specs: ColorTokenSpec[],
+	mode: string,
+	ramp: string[],
+	liveTokens?: LiveTokenMap
+): ColorState[] {
+	return specs.map((spec) => seedColor(spec.token, mode, ramp, spec.defaultAlpha, liveTokens));
 }
 
 /**

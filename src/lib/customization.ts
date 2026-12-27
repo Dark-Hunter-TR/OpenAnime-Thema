@@ -397,7 +397,9 @@ export function hslToRgb(h: number, s: number, l: number): [number, number, numb
 /**
  * Kütüphanenin VARSAYILAN vurgu rampası — yedi basamak, `"H, S%, L%"`.
  *
- * Rampayı normalde Rust üretip `applyTheme` ile gönderiyor. Ama kontroller
+ * Bu artık yalnızca ÇEVRİMDIŞI/ilk-kare YEDEĞİ: normalde canlı siteden okunan
+ * `siteRamp` (yılbaşında beyaz/gri) veya Rust'ın `applyTheme` yanıtındaki
+ * türetilmiş rampa kullanılıyor. Ama kontroller
  * uygulama açılırken, ilk `applyTheme` daha DÖNMEDEN bir kez tohumlanıyor ve o
  * anda rampa boş oluyor. Boş rampanın iki ayrı sonucu vardı:
  *
@@ -462,5 +464,15 @@ export function resolveTokenDefault(
 	// `var(...)` kaldıysa çözemedik demektir.
 	if (resolved.includes("var(")) return null;
 
-	return fromCssColor(resolved);
+	// Accent basamakları çıplak `"H, S%, L%"` üçlüsü olarak tanımlı; canlı
+	// token haritasından da bu biçimde gelebiliyorlar. `fromCssColor` yalnızca
+	// tam renk fonksiyonlarını tanıdığı için burada `hsl(...)`e sarıyoruz.
+	const triplet = resolved.trim();
+	const bareTriplet = /^-?(?:\d+\.?\d*|\.\d+)(?:deg)?\s*,\s*-?(?:\d+\.?\d*|\.\d+)%\s*,\s*-?(?:\d+\.?\d*|\.\d+)%$/i.test(
+		triplet
+	)
+		? `hsl(${triplet})`
+		: resolved;
+
+	return fromCssColor(bareTriplet);
 }

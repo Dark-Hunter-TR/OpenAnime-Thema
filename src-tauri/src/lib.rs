@@ -5,10 +5,12 @@ mod projects;
 mod theme;
 mod updater;
 
+use std::collections::BTreeMap;
+
 use serde::Serialize;
 use tauri::{AppHandle, Manager, State};
 
-use theme::{derive_ramp, fmt_triplet, parse_css, parse_foreign_css, ThemeDoc, ThemeState};
+use theme::{parse_css, parse_foreign_css, ThemeDoc, ThemeState};
 
 /// Yerel tanılama izleri.
 ///
@@ -129,10 +131,7 @@ fn apply_theme(
     let (css, mode, ramp) = {
         let mut current = state.0.lock().map_err(|e| e.to_string())?;
         *current = doc;
-        let ramp = derive_ramp(current.accent)
-            .iter()
-            .map(|c| fmt_triplet(*c))
-            .collect();
+        let ramp = current.effective_ramp();
         (current.emit_css(), current.mode, ramp)
     };
 
@@ -145,6 +144,25 @@ fn apply_theme(
 #[tauri::command]
 fn get_theme(state: State<ThemeState>) -> Result<ThemeDoc, String> {
     Ok(state.0.lock().map_err(|e| e.to_string())?.clone())
+}
+
+/// Liquid Glass kırılma betiğini kaydeder ve önizlemeye uygular.
+///
+/// Betik `src/lib/liquidGlass.ts` tarafından üretilir; gerçek kırılma
+/// (`backdrop-filter: url(#...)`) için Chromium'un SVG displacement filtresini
+/// kurar. Sayfa yenilendiğinde `preview::create` içindeki `on_page_load`
+/// state'teki son betiği yeniden uygular.
+#[tauri::command]
+fn apply_liquid_glass_script(
+    app: AppHandle,
+    state: State<preview::LiquidGlassState>,
+    script: String,
+) -> Result<(), String> {
+    {
+        let mut guard = state.0.lock().map_err(|e| e.to_string())?;
+        *guard = Some(script.clone());
+    }
+    preview::apply_liquid_glass_script(&app, &script)
 }
 
 /// Kod editöründeki metni `ThemeDoc`'a çevirir ve önizlemeye uygular.
@@ -444,6 +462,165 @@ where
                     .into(),
             )
         }
+    }
+}
+
+/// Önizlemedeki `oa://theme-snapshot` olayının adı (bkz. `preview_init.js`).
+const SNAPSHOT_EVENT: &str = "oa://theme-snapshot";
+
+/// Preview'in canlı tema anlık görüntüsü köprüsünden dönen yanıt.
+///
+/// JS köprüsü (`preview_init.js`) alanları camelCase gönderiyor
+/// (`newYear`). `rename_all` olmadan `new_year` her zaman `false`
+/// kalıyordu; yılbaşı temasında özel accent bu yüzden önizlemede
+/// güçlendirilmiş seçiciyle yazılmıyor ve renk değişimi görünmüyordu.
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SnapshotReply {
+    id: String,
+    #[serde(default)]
+    stage: Option<String>,
+    #[serde(default)]
+    ok: Option<bool>,
+    #[serde(default)]
+    message: Option<String>,
+    #[serde(default)]
+    tokens: BTreeMap<String, String>,
+    #[serde(default)]
+    ramp: Vec<String>,
+    #[serde(default)]
+    mode: Option<String>,
+    #[serde(default)]
+    new_year: bool,
+    #[serde(default)]
+    url: Option<String>,
+    #[serde(default)]
+    ready: bool,
+}
+
+/// Ön yüze dönen canlı site token anlık görüntüsü.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct LiveThemeSnapshot {
+    ready: bool,
+    url: String,
+    mode: String,
+    new_year: bool,
+    ramp: Vec<String>,
+    tokens: BTreeMap<String, String>,
+}
+
+/// Preview'deki sitenin o anki tema token'larını ister.
+///
+/// Hesap köprüsünden (`bridge_await`) ayrı bir olay kullanır: bu çağrı API
+/// isteği atmıyor, yalnızca preview sayfasının DOM'undan `getComputedStyle`
+/// okuyor. Sayfa yüklenmemişse ya da köprü yoksa kısa sürede hata döner;
+/// ön yüz bunu sessizce yok sayıp sonraki turda yeniden dener.
+async fn snapshot_await<F>(
+    app: &AppHandle,
+    timeout_secs: u64,
+    trigger: F,
+) -> Result<SnapshotReply, String>
+where
+    F: FnOnce(&AppHandle, &str) -> Result<(), String>,
+{
+    use tauri::Listener;
+
+    static NEXT_ID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+    let request_id = format!(
+        "snap-{}",
+        NEXT_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+    );
+
+    let (tx, rx) = tokio::sync::oneshot::channel::<SnapshotReply>();
+    let slot = std::sync::Mutex::new(Some(tx));
+    let wanted = request_id.clone();
+    let listener = app.listen_any(SNAPSHOT_EVENT, move |event| {
+        let Ok(reply) = serde_json::from_str::<SnapshotReply>(event.payload()) else {
+            return;
+        };
+        if reply.id != wanted {
+            return;
+        }
+        if let Ok(mut guard) = slot.lock() {
+            if let Some(tx) = guard.take() {
+                let _ = tx.send(reply);
+            }
+        }
+    });
+
+    if let Err(e) = trigger(app, &request_id) {
+        app.unlisten(listener);
+        return Err(e);
+    }
+
+    let outcome = tokio::time::timeout(std::time::Duration::from_secs(timeout_secs), rx).await;
+    app.unlisten(listener);
+
+    match outcome {
+        Ok(Ok(reply)) => Ok(reply),
+        Ok(Err(_)) => Err("tema anlık görüntüsü köprüsünden yanıt alınamadı".into()),
+        Err(_) => Err(
+            "önizleme tema token'larını zamanında döndürmedi — openani.me sayfası henüz hazır olmayabilir"
+                .into(),
+        ),
+    }
+}
+
+/// Preview'deki sitenin canlı `--fds-*` token değerlerini okur.
+///
+/// `tokens` ön yüzden gelen istek listesidir; burada yalnızca `--fds-` ile
+/// başlayan, makul uzunluktaki adlar kabul edilir. Preview tarafı listeyi
+/// kendi stilimizi geçici olarak kapatıp `getComputedStyle` ile okur.
+#[tauri::command]
+async fn live_theme_snapshot(
+    app: AppHandle,
+    tokens: Vec<String>,
+) -> Result<LiveThemeSnapshot, String> {
+    let requested: Vec<String> = tokens
+        .into_iter()
+        .map(|token| token.trim().to_string())
+        .filter(|token| {
+            token.starts_with("--fds-")
+                && token.len() <= 96
+                && token
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+        })
+        .take(512)
+        .collect();
+
+    let reply = snapshot_await(&app, 2, |app, id| {
+        preview::request_snapshot(app, id, &requested)
+    })
+    .await?;
+
+    match reply.stage.as_deref() {
+        Some("done") if reply.ok != Some(false) => {
+            let tokens = reply
+                .tokens
+                .into_iter()
+                .filter(|(_, value)| !value.trim().is_empty())
+                .collect();
+            Ok(LiveThemeSnapshot {
+                ready: reply.ready,
+                url: reply.url.unwrap_or_default(),
+                mode: reply.mode.unwrap_or_else(|| "dark".into()),
+                new_year: reply.new_year,
+                ramp: reply.ramp,
+                tokens,
+            })
+        }
+        Some("error") => Err(format!(
+            "tema token'ları okunamadı: {}",
+            reply
+                .message
+                .unwrap_or_else(|| "bilinmeyen hata".into())
+        )),
+        other => Err(format!(
+            "beklenmeyen tema anlık görüntüsü yanıtı: {}",
+            other.unwrap_or("aşama yok")
+        )),
     }
 }
 
@@ -970,12 +1147,14 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(ThemeState::default())
+        .manage(preview::LiquidGlassState::default())
         .manage(discord::DiscordState::default())
         .manage(updater::UpdaterState::default())
         .manage(easter_egg::Lock::default())
         .invoke_handler(tauri::generate_handler![
             apply_theme,
             apply_css_text,
+            apply_liquid_glass_script,
             get_theme,
             read_css_file,
             write_css_file,
@@ -986,6 +1165,7 @@ pub fn run() {
             preview_clear_data,
             set_preview_visible,
             preview_login_state,
+            live_theme_snapshot,
             account_login,
             account_logout,
             account_qr_next,
@@ -1106,6 +1286,23 @@ pub fn run() {
 /// macOS eski değerde kalır ve kimse fark etmez. Aşağıdaki test, ikisinin
 /// bilerek FARKLI olması gereken alanları dışarıda bırakıp geri kalanının
 /// eşitliğini sabitliyor.
+#[cfg(test)]
+mod snapshot_reply_casing {
+    use super::SnapshotReply;
+
+    /// JS köprüsü yılbaşı bayrağını `newYear` (camelCase) gönderiyor; Rust
+    /// alanı `new_year`. `rename_all` kaldırılırsa bayrak sessizce false
+    /// kalır ve yılbaşı temasında accent değişimi önizlemeye yansımaz.
+    #[test]
+    fn camel_case_new_year_is_parsed() {
+        let reply: SnapshotReply = serde_json::from_str(
+            r#"{"id":"x","stage":"done","ok":true,"newYear":true,"mode":"dark"}"#,
+        )
+        .expect("yanıt ayrıştırılamadı");
+        assert!(reply.new_year);
+    }
+}
+
 #[cfg(test)]
 mod platform_config {
     use serde_json::Value;

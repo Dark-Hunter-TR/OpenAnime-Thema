@@ -74,6 +74,15 @@ interface Tracked {
 	node: HTMLElement;
 	/** Katmanın taşınmadan önceki kutusu — konum bundan hesaplanıyor. */
 	reference: HTMLElement;
+	/**
+	 * Katmanı kırpmadan taşıyan kapsayıcı (`.panel`, `.page` …).
+	 *
+	 * Özellikle editörde panelin sağında NATİF bir önizleme webview'i var:
+	 * yalnızca pencere görünür alanına sıkıştırmak yetmiyor, açılır katman
+	 * panelin sağ kenarını aşıp webview'in altında kalabiliyordu. Katmanı
+	 * host'un dikdörtgeni içinde tutuyoruz.
+	 */
+	host: HTMLElement;
 	/** Taşımadan önceki satır içi `position`; geri yüklemek için. */
 	previousPosition: string;
 	/**
@@ -111,6 +120,7 @@ export function unclip(host: HTMLElement) {
 			const entry: Tracked = {
 				node,
 				reference,
+				host,
 				previousPosition: node.style.position,
 				wrapper
 			};
@@ -144,7 +154,7 @@ export function unclip(host: HTMLElement) {
 			return;
 		}
 
-		const entry: Tracked = { node, reference, previousPosition: node.style.position };
+		const entry: Tracked = { node, reference, host, previousPosition: node.style.position };
 		tracked.set(node, entry);
 
 		document.body.appendChild(node);
@@ -252,7 +262,7 @@ function place(entry: Tracked) {
  * yeniden hesaplamıyoruz — kütüphanenin iç matematiğini burada
  * tekrarlamak, sürüm değiştiğinde sessizce yanlışa düşerdi.
  */
-function placeWrapper({ node, reference, wrapper }: Tracked) {
+function placeWrapper({ node, reference, host, wrapper }: Tracked) {
 	if (!wrapper) return;
 
 	const a = reference.getBoundingClientRect();
@@ -265,17 +275,22 @@ function placeWrapper({ node, reference, wrapper }: Tracked) {
 	const t = node.getBoundingClientRect();
 	const vw = document.documentElement.clientWidth;
 	const vh = document.documentElement.clientHeight;
+	const h = host.getBoundingClientRect();
+	const boundsLeft = Math.max(MARGIN, h.left + MARGIN);
+	const boundsRight = Math.min(vw - MARGIN, h.right - MARGIN);
+	const boundsTop = Math.max(MARGIN, h.top + MARGIN);
+	const boundsBottom = Math.min(vh - MARGIN, h.bottom - MARGIN);
 
 	let dx = 0;
-	if (t.left < MARGIN) dx = MARGIN - t.left;
-	else if (t.right > vw - MARGIN) dx = vw - MARGIN - t.right;
+	if (t.left < boundsLeft) dx = boundsLeft - t.left;
+	else if (t.right > boundsRight) dx = boundsRight - t.right;
 
 	// Sıra önemli: liste görünür alandan uzunsa iki koşul da doğru olur ve
 	// üst kenarı içeride tutmak alt kenarı kurtarmaya yeğdir — listenin
 	// kendi `max-block-size: 504px` sınırı taşmayı zaten sınırlıyor.
 	let dy = 0;
-	if (t.bottom > vh - MARGIN) dy = vh - MARGIN - t.bottom;
-	if (t.top + dy < MARGIN) dy = MARGIN - t.top;
+	if (t.bottom > boundsBottom) dy = boundsBottom - t.bottom;
+	if (t.top + dy < boundsTop) dy = boundsTop - t.top;
 
 	if (dx !== 0 || dy !== 0) {
 		wrapper.style.left = `${Math.round(a.left + dx)}px`;
@@ -296,25 +311,33 @@ function placeWrapper({ node, reference, wrapper }: Tracked) {
  * `style` attribute'unu yeniden yazmayan katmanlar için geçerli — ComboBox
  * listesi bu yüzden `placeWrapper`'dan geçiyor (bkz. `COMBO_SELECTOR`).
  */
-function placeNode({ node, reference }: Tracked) {
+function placeNode({ node, reference, host }: Tracked) {
 	const a = reference.getBoundingClientRect();
 	const t = node.getBoundingClientRect();
 	const vw = document.documentElement.clientWidth;
 	const vh = document.documentElement.clientHeight;
+	const h = host.getBoundingClientRect();
 	const gap = 4;
+
+	// Katman hem pencereye hem de onu kırpmadan taşıyan host'a (editörde sol
+	// panele) sığmalı. Sağdaki yerel önizleme webview'i host'un dışında
+	// kaldığı için yalnızca viewport sınırı yetmiyordu.
+	const minLeft = Math.max(MARGIN, h.left + MARGIN);
+	const maxRight = Math.min(vw - MARGIN, h.right - MARGIN);
+	const maxLeft = Math.max(minLeft, maxRight - t.width);
+	const minTop = Math.max(MARGIN, h.top + MARGIN);
+	const maxBottom = Math.min(vh - MARGIN, h.bottom - MARGIN);
+	const maxTop = Math.max(minTop, maxBottom - t.height);
 
 	const below = a.bottom + gap;
 	const above = a.top - gap - t.height;
 	// Aşağıda yer yoksa yukarı çevir — ama yukarısı daha da darsa aşağıda kal.
-	const top = below + t.height > vh - MARGIN && above >= MARGIN ? above : below;
+	const top = below + t.height > maxBottom && above >= minTop ? above : below;
 
 	let left = a.left;
-	if (left + t.width > vw - MARGIN) left = a.right - t.width;
+	if (left + t.width > maxRight) left = a.right - t.width;
+	left = Math.min(Math.max(minLeft, left), maxLeft);
 
-	node.style.left = `${Math.round(
-		Math.min(Math.max(MARGIN, left), Math.max(MARGIN, vw - MARGIN - t.width))
-	)}px`;
-	node.style.top = `${Math.round(
-		Math.min(Math.max(MARGIN, top), Math.max(MARGIN, vh - MARGIN - t.height))
-	)}px`;
+	node.style.left = `${Math.round(left)}px`;
+	node.style.top = `${Math.round(Math.min(Math.max(minTop, top), maxTop))}px`;
 }

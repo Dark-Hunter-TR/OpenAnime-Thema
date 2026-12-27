@@ -34,6 +34,9 @@ import update from "@fluentui/svg-icons/icons/arrow_sync_24_regular.svg?raw";
 import refresh from "@fluentui/svg-icons/icons/arrow_clockwise_24_regular.svg?raw";
 import chevronLeft from "@fluentui/svg-icons/icons/chevron_left_20_regular.svg?raw";
 import chevronRight from "@fluentui/svg-icons/icons/chevron_right_20_regular.svg?raw";
+import chevronDown from "@fluentui/svg-icons/icons/chevron_down_20_regular.svg?raw";
+import chevronUp from "@fluentui/svg-icons/icons/chevron_up_20_regular.svg?raw";
+import search from "@fluentui/svg-icons/icons/search_20_regular.svg?raw";
 // Discord'un kendi logosu. Fluent setinde marka glifleri yok ve yerine konan
 // jenerik bir ikon (denenen: "topluluk") ayarın hangi servise ait olduğunu
 // anlatmıyordu. Bu SVG, OpenAnime-Desktops'ın Discord ayar arayüzünde
@@ -55,6 +58,7 @@ import comments from "@fluentui/svg-icons/icons/comment_24_regular.svg?raw";
 import system from "@fluentui/svg-icons/icons/warning_24_regular.svg?raw";
 import palette from "@fluentui/svg-icons/icons/color_fill_24_regular.svg?raw";
 import size from "@fluentui/svg-icons/icons/resize_24_regular.svg?raw";
+import drop from "@fluentui/svg-icons/icons/drop_24_regular.svg?raw";
 
 import weatherSunny from "@fluentui/svg-icons/icons/weather_sunny_24_regular.svg?raw";
 import weatherMoon from "@fluentui/svg-icons/icons/weather_moon_24_regular.svg?raw";
@@ -152,6 +156,9 @@ export const ICONS = {
 	refresh,
 	chevronLeft,
 	chevronRight,
+	chevronDown,
+	chevronUp,
+	search,
 	sidebar,
 	surface,
 	link,
@@ -163,6 +170,7 @@ export const ICONS = {
 	system,
 	palette,
 	size,
+	drop,
 	weatherSunny,
 	weatherMoon,
 	settingsSystem,

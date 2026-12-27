@@ -76,6 +76,31 @@ export interface ThemeDoc {
 	 */
 	importedAccent?: [number, number, number];
 	/**
+	 * Canlı siteden okunan varsayılan vurgu tabanı (`--fds-accent-base`).
+	 *
+	 * `accent` kullanıcı kaydırıcıya dokunmadıysa bu değere eşittir ve Rust
+	 * hiçbir accent rampası yazmaz; böylece sitenin mevsimsel/temasal accent
+	 * kuralları (ör. yılbaşı beyaz/gri rampası) önizlemede bozulmadan kalır.
+	 * Kullanıcı dokunduğunda `accent` bu tabandan ayrışır ve rampa üretilir.
+	 *
+	 * Rust `ThemeDoc` ile aynı adda/şekilde (serde camelCase).
+	 */
+	siteAccent?: [number, number, number];
+	/**
+	 * Canlı siteden okunan yedi accent basamağı.
+	 *
+	 * Yılbaşı rampası tek bir tabandan türetilemez (bazı basamaklar beyaz,
+	 * bazıları gri). Varsayılan durumdayken panelin gösterdiği swatch'lar ve
+	 * `apply_theme` yanıtı bu değerleri kullanır.
+	 */
+	siteRamp?: string[];
+	/**
+	 * Önizlemedeki sitede o an mevsimsel yılbaşı teması (`data-new-year`) etkin
+	 * mi? Etkinse yönetilen token bloğu site kurallarını yenecek kadar özgül
+	 * yazılır; aksi hâlde kullanıcının özel accent'i site rampasına yenilirdi.
+	 */
+	siteNewYear?: boolean;
+	/**
 	 * ESKİ projelerden gelen tek parça ithal gövde.
 	 *
 	 * Yeni bir içe aktarma bunu asla doldurmuyor. Dolu geldiğinde Rust
@@ -150,12 +175,28 @@ export interface ApplyResult {
 	ramp: string[];
 }
 
-/** fluent-svelte-extra `theme.css` varsayılanı. */
+/** fluent-svelte-extra `theme.css` varsayılanı — canlı site yokken yedek. */
 export const DEFAULT_ACCENT: [number, number, number] = [206, 100, 42];
 
-export function defaultDoc(): ThemeDoc {
-	return {
-		accent: [...DEFAULT_ACCENT],
+/** `defaultDoc` için canlı siteden gelen accent tabanı. */
+export interface AccentBaseline {
+	accent?: [number, number, number] | null;
+	ramp?: string[];
+	newYear?: boolean;
+}
+
+/**
+ * Yeni bir tema dokümanı üretir.
+ *
+ * Canlı site anlık görüntüsü verilmişse taban accent/rampa ondan alınır;
+ * verilmemişse (önizleme henüz yüklenmediyse ya da çevrimdışıysa) kütüphane
+ * varsayılanına düşülür. Canlı taban ayrıca `siteAccent`/`siteRamp` olarak
+ * dokümana yazılır ki Rust varsayılan accent'i tanıyıp siteyi ezmesin.
+ */
+export function defaultDoc(live?: AccentBaseline | null): ThemeDoc {
+	const accent: [number, number, number] = live?.accent ? [...live.accent] : [...DEFAULT_ACCENT];
+	const doc: ThemeDoc = {
+		accent,
 		mode: "system",
 		controlCornerRadius: null,
 		overlayCornerRadius: null,
@@ -165,9 +206,23 @@ export function defaultDoc(): ThemeDoc {
 		importedRules: [],
 		rawCss: ""
 	};
+	if (live?.accent) doc.siteAccent = [...live.accent];
+	if (live?.ramp && live.ramp.length === 7) doc.siteRamp = [...live.ramp];
+	if (live?.newYear) doc.siteNewYear = true;
+	return doc;
 }
 
 export const applyTheme = (doc: ThemeDoc) => invoke<ApplyResult>("apply_theme", { doc });
+
+/**
+ * Liquid Glass kırılma motorunu önizlemeye uygular.
+ *
+ * Betik `liquidGlass.ts` tarafından üretilir; aynı metin OpenAnime Desktops
+ * için de kopyalanabilir/indirilebilir. Gerçek kırılma yalnızca sayfaya script
+ * enjekte edilebilen ortamlarda çalışır.
+ */
+export const applyLiquidGlassScript = (script: string) =>
+	invoke<void>("apply_liquid_glass_script", { script });
 
 /**
  * Kod editöründeki metni uygular ve geri çözümlenmiş dokümanı döndürür.

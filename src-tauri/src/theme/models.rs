@@ -112,6 +112,31 @@ pub struct ThemeDoc {
     /// düpedüz beyaz çıkıyordu.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub imported_accent: Option<Hsl>,
+    /// Canlı siteden okunan varsayılan vurgu tabanı (`--fds-accent-base`).
+    ///
+    /// `accent` bu değere eşitken editör accent rampası YAZMAZ; böylece
+    /// sitenin mevsimsel/temasal accent kuralları (ör. yılbaşındaki beyaz/gri
+    /// rampa) önizlemede bozulmaz. Değer `None` ise karşılaştırma kütüphane
+    /// varsayılanı `DEFAULT_ACCENT` üzerinden yapılır (eski projeler ve canlı
+    /// önizleme yokken geriye dönük uyumluluk).
+    ///
+    /// Ön yüz canlı anlık görüntüyü her `apply_theme` çağrısında tazeler.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub site_accent: Option<Hsl>,
+    /// Canlı siteden okunan yedi accent basamağı (`--fds-accent-light-3` …
+    /// `--fds-accent-dark-3`). Varsayılan accent tabanı tek bir HSL'den
+    /// türetilemediğinde (yılbaşı gibi) panelin ve `apply_theme` yanıtının
+    /// göstereceği gerçek değerler burada taşınır.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub site_ramp: Vec<String>,
+    /// Önizlemedeki sitede mevsimsel yılbaşı teması (`data-new-year`) etkin mi?
+    ///
+    /// Yılbaşı CSS'i accent rampasını `:root[data-new-year]...` gibi yüksek
+    /// özgüllüklü bir seçiciyle ezer. Kullanıcı bu dönemde kendi vurgusunu
+    /// seçtiğinde yönetilen token bloğu o kuralları yenebilmeli; bu bayrak
+    /// doğruyken blok güçlendirilmiş seçiciyle yazılır.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub site_new_year: bool,
     /// ESKİ projelerden gelen tek parça ithal gövde.
     ///
     /// Yalnızca geriye dönük uyumluluk için duruyor; yeni bir ayrıştırma bunu
@@ -169,6 +194,10 @@ pub struct AccentAlias {
 
 fn one() -> f64 {
     1.0
+}
+
+fn is_false(value: &bool) -> bool {
+    !*value
 }
 
 /// Temanın KENDİ değişkeni ve gölgelediği site token'ı.
@@ -239,6 +268,9 @@ impl Default for ThemeDoc {
             imported_rules: Vec::new(),
             imported_tokens: BTreeMap::new(),
             imported_accent: None,
+            site_accent: None,
+            site_ramp: Vec::new(),
+            site_new_year: false,
             imported_css: String::new(),
             accent_aliases: Vec::new(),
             radius_aliases: Vec::new(),

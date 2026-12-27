@@ -12,6 +12,7 @@
 
 import type { ThemeMode } from "$lib/theme";
 import type { UpdateChannel } from "$lib/updater";
+import type { NewYearThemeMode } from "$lib/newYear";
 
 const KEY = "oa-editor-settings";
 
@@ -37,6 +38,13 @@ export interface AppSettings {
 	version: 2;
 	/** Editör arayüzünün kendi teması — önizlemedeki siteyi etkilemez. */
 	appTheme: ThemeMode;
+	/**
+	 * Yılbaşı (mevsimsel) teması.
+	 *
+	 * `auto`: openani.me'nin kullandığı pencerede (25 Aralık 21.00 – 2 Ocak
+	 * 00.00, UTC+3) otomatik açılır. `on`/`off` pencereyi geçersiz kılar.
+	 */
+	newYearTheme: NewYearThemeMode;
 	/**
 	 * Editör'e hızlı başlama açık mı?
 	 *
@@ -105,6 +113,7 @@ export interface AppSettings {
 export const DEFAULT_SETTINGS: AppSettings = {
 	version: 2,
 	appTheme: "system",
+	newYearTheme: "auto",
 	editorQuickStart: false,
 	editorStartupAction: "ask",
 	defaultEditMode: "visual",

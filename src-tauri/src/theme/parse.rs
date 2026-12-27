@@ -383,6 +383,11 @@ pub fn parse_css(text: &str, known_selectors: &[String], current: &ThemeDoc) -> 
             root_body.push(';');
         } else if normalized.starts_with(".list-item.selected") {
             
+        } else if normalized.starts_with('@') {
+            // Yönetilen bloktaki @media/@supports sarmalayıcıları (ör. Liquid
+            // Glass erişilebilirlik fallback'i) seçici değildir; emit bunları
+            // cam kurallarından yeniden üretir. `rule_overrides`'a anahtar
+            // olarak yazılsalardı sonraki emit'te seçici gibi basılırlardı.
         } else {
             rule_overrides.insert(normalized, body);
         }
@@ -390,7 +395,7 @@ pub fn parse_css(text: &str, known_selectors: &[String], current: &ThemeDoc) -> 
 
     let accent = find_decl(&root_body, "--fds-accent-base")
         .and_then(parse_triplet)
-        .unwrap_or(DEFAULT_ACCENT);
+        .unwrap_or_else(|| current.site_accent.unwrap_or(DEFAULT_ACCENT));
 
     let derived: Vec<String> = DERIVED_TOKEN_NAMES.iter().map(|n| format!("--fds-{n}")).collect();
     let mut token_overrides = BTreeMap::new();
@@ -435,6 +440,12 @@ pub fn parse_css(text: &str, known_selectors: &[String], current: &ThemeDoc) -> 
         imported_rules: imported,
         // Aynı gerekçe: içe aktarma anındaki değerler CSS'e yazılmıyor.
         imported_tokens: current.imported_tokens.clone(),
+        // Canlı site tabanı CSS'ten okunamaz; her turda taşınır ki kod
+        // editöründe tek harf değiştiğinde varsayılan accent karşılaştırması
+        // ve sıfırlama tabanı kaybolmasın.
+        site_accent: current.site_accent,
+        site_ramp: current.site_ramp.clone(),
+        site_new_year: current.site_new_year,
         imported_css: String::new(),
         raw_css: raw,
     }
@@ -1616,6 +1627,9 @@ pub fn parse_foreign_css(
         // İçe aktarma anındaki vurgu; kullanıcının kaydırıcıya gerçekten
         // dokunup dokunmadığı buradan anlaşılıyor (gerekçe: `imported_accent`).
         imported_accent: Some(accent_value),
+        site_accent: current.site_accent,
+        site_ramp: current.site_ramp.clone(),
+        site_new_year: current.site_new_year,
         imported_css: String::new(),
         raw_css: String::new(),
     }

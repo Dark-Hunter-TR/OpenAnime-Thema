@@ -16,6 +16,7 @@
 	import { getCurrentWindow } from "@tauri-apps/api/window";
 
 	import Icon from "$lib/Icon.svelte";
+	import { newYearActive } from "$lib/newYear";
 
 	/**
 	 * Ortadaki bağlam metni — sitenin üst barında arama kutusunun durduğu yer.
@@ -85,7 +86,7 @@
 </script>
 
 <!-- svelte-ignore a11y-no-static-element-interactions -->
-<div class="titlebar" class:mac={isMac} data-tauri-drag-region>
+<div class="titlebar" class:mac={isMac} class:new-year={$newYearActive} data-tauri-drag-region>
 	<!--
 		Üç bölge, sitenin üst barındaki gibi:
 		  sol   — logo + ad + rozet
@@ -102,7 +103,18 @@
 				</Tooltip>
 			</div>
 		{/if}
-		<img class="app-icon" src="/app-icon.png" alt="" draggable="false" data-tauri-drag-region />
+		<span class="app-icon-wrap" data-tauri-drag-region>
+			<img class="app-icon" src="/app-icon.png" alt="" draggable="false" data-tauri-drag-region />
+			{#if $newYearActive}
+				<img
+					class="ny-holly"
+					src="/xmas/ornament.webp"
+					alt=""
+					aria-hidden="true"
+					draggable="false"
+				/>
+			{/if}
+		</span>
 		<TextBlock variant="caption">OpenAnime</TextBlock>
 		<!-- Sitedeki "Next-Gen" rozetinin karşılığı; stili birebir onunki. -->
 		<span class="badge"><TextBlock variant="caption">Tema Editörü</TextBlock></span>
@@ -194,7 +206,7 @@
 		padding-right: 0.6rem;
 	}
 
-	.titlebar.mac .app-icon {
+	.titlebar.mac .app-icon-wrap {
 		margin-left: 0;
 	}
 
@@ -216,13 +228,36 @@
 	}
 
 	/* Sitenin `.topbar .logo img` kuralı: 1.1rem kare, solda .75rem,
-	   sağda 1rem boşluk. */
-	.app-icon {
-		width: 1.1rem;
-		height: 1.1rem;
+	   sağda 1rem boşluk. Yılbaşı çelengi ikonun üstüne bineceği için
+	   sarmalayıcı `position: relative`. */
+	.app-icon-wrap {
+		position: relative;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
 		margin-left: 0.75rem;
 		margin-right: 1rem;
 		flex: none;
+	}
+
+	.app-icon {
+		width: 1.1rem;
+		height: 1.1rem;
+		display: block;
+	}
+
+	.ny-holly {
+		position: absolute;
+		top: -10px;
+		left: -13px;
+		width: 20px;
+		height: 20px;
+		object-fit: contain;
+		pointer-events: none;
+		user-select: none;
+		-webkit-user-drag: none;
+		filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.35));
+		transform: rotate(-12deg);
 	}
 
 	/* Sitenin `#badge` kuralının birebir aynısı. */
@@ -240,6 +275,11 @@
 		);
 		color: var(--fds-text-on-accent-primary);
 		flex: none;
+	}
+
+	.titlebar.new-year .badge {
+		background: linear-gradient(135deg,hsl(var(--fds-accent-light-1)) 0%,var(--fds-accent-default) 100%);
+		box-shadow: 0 1px 6px rgba(189, 50, 64, 0.3);
 	}
 
 	.badge :global(.text-block) {

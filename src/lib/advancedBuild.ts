@@ -7,8 +7,9 @@
  *
  * İki kural:
  *   1. Her selector openani.me'nin canlı CSS'inde doğrulandı (bkz. advanced.ts).
- *   2. Her varsayılan sitenin gerçek değeri — `defaults.ts` ya da katalog.
- *      Bir bölüm kapalıyken hiçbir şey yazılmaz; açıkken varsayılan
+ *   2. Her varsayılan sitenin gerçek değeri — mümkünse önizlemeden okunan
+ *      canlı token haritası (`liveTheme.ts`), yoksa `defaults.ts` katalog
+ *      yedeği. Bir bölüm kapalıyken hiçbir şey yazılmaz; açıkken varsayılan
  *      değerleriyle yazılan CSS sitenin kendi görünümüyle aynıdır.
  */
 
@@ -31,6 +32,7 @@ import {
 	ENHANCED_SELECTOR,
 	ENHANCED_TEXT_HIDE_SELECTOR,
 	ENHANCED_TEXT_SELECTOR,
+	ENHANCED_CARD_TEXT_SELECTOR,
 	FONT_PRESETS,
 	FONT_TOKENS,
 	LOGO_BADGE_SELECTOR,
@@ -65,13 +67,31 @@ import {
 	SIDEBAR_SELECTED_TOKEN,
 	SURFACE_TOKENS,
 	SYSTEM_TOKENS,
+	resolveTokenDefault,
 	toCssColor
 } from "$lib/customization";
-import { FONT_SIZE_TOKENS, SITE_DEFAULTS, seedColor, seedColors, type ColorState } from "$lib/defaults";
+import {
+	FONT_SIZE_TOKENS,
+	SITE_DEFAULTS,
+	seedColor,
+	seedColors,
+	siteDefault,
+	type ColorState
+} from "$lib/defaults";
+import type { LiveTokenMap } from "$lib/liveTheme";
+import {
+	DEFAULT_LIQUID_GLASS,
+	GLASS_TOKEN_NAMES,
+	buildLiquidGlassRules,
+	buildLiquidGlassTokens,
+	type LiquidGlassState
+} from "$lib/liquidGlass";
 
 export type { ColorState };
 
 export interface AdvState {
+	/** Liquid Glass: CSS cam geri dönüşü + OpenAnime Desktops için kırılma betiği. */
+	glass: LiquidGlassState;
 	text: { on: boolean; colors: ColorState[] };
 	cards: {
 		on: boolean;
@@ -186,6 +206,15 @@ export type AdvSection = keyof AdvState;
 
 const color = (hex: string, alpha = 100): ColorState => ({ hex, alpha });
 
+/** Kontrol durumunu gradyan/box-shadow içinde kullanılabilecek CSS rengine çevirir. */
+function stateToCssColor(state: ColorState): string {
+	if (state.alpha >= 99.5) return state.hex;
+	const a = Math.round((Math.max(0, Math.min(100, state.alpha)) / 100) * 255)
+		.toString(16)
+		.padStart(2, "0");
+	return `${state.hex}${a}`;
+}
+
 /**
  * Bir accent basamağını hex'e çevirir. Rozet gradyanları sitede accent'ten
  * türediği için varsayılanları da oradan çözüyoruz — sabit bir mavi yazmak
@@ -247,18 +276,36 @@ const accentDefaultStep = (mode: string) => (mode === "light" ? RAMP_DARK_1 : RA
  * accent rampasına bağlı. Parametresiz çağrılırsa koyu mod + kütüphane
  * varsayılan rampası varsayılır.
  */
-export function defaultAdv(mode = "dark", ramp: string[] = []): AdvState {
+export function defaultAdv(
+	mode = "dark",
+	ramp: string[] = [],
+	liveTokens?: LiveTokenMap
+): AdvState {
 	const effectiveMode =
 		mode === "system"
 			? typeof window !== "undefined" && window.matchMedia("(prefers-color-scheme: light)").matches
 				? "light"
 				: "dark"
 			: mode;
+	// Accent'ten türeyen hazır renkler (rozet ucu, seçili ikon, oynatıcı rayı…)
+	// artık sabit basamak indeksine gömülmüyor: canlı sitedeki gerçek
+	// `--fds-accent-default` / `--fds-accent-tertiary` şablonu o anki rampayla
+	// çözülüyor. Yılbaşında bu değerler beyaz/griye dönerken kullanıcı özel
+	// vurgu seçtiğinde türetilmiş rampayı takip etmeye devam ediyor.
+	const fallbackDefault = rampHex(ramp, accentDefaultStep(effectiveMode));
+	const resolveAccentColor = (token: string, fallback: string): string => {
+		const state = resolveTokenDefault(siteDefault(token, mode, liveTokens), ramp);
+		return state ? stateToCssColor(state) : fallback;
+	};
+	const accentDefault = resolveAccentColor("--fds-accent-default", fallbackDefault);
+	const accentTertiary = resolveAccentColor("--fds-accent-tertiary", `${fallbackDefault}cc`);
+	const accentLight1 = rampHex(ramp, RAMP_LIGHT_1);
 	return {
-		text: { on: false, colors: seedColors(TEXT_TOKENS, mode, ramp) },
+		glass: structuredClone(DEFAULT_LIQUID_GLASS),
+		text: { on: false, colors: seedColors(TEXT_TOKENS, mode, ramp, liveTokens) },
 		cards: {
 			on: false,
-			colors: seedColors(CARD_TOKENS, mode, ramp),
+			colors: seedColors(CARD_TOKENS, mode, ramp, liveTokens),
 			// .anime-card { border-radius: var(--fds-overlay-corner-radius) } -> 8px
 			radius: SITE_DEFAULTS.cardRadius,
 			// .anime-card.hoverable:hover { transform: translateY(-2px) }
@@ -266,7 +313,7 @@ export function defaultAdv(mode = "dark", ramp: string[] = []): AdvState {
 			// Sitede kartın kenarlığı yok; 0 = dokunma.
 			borderWidth: 0,
 			glow: false,
-			glowColor: rampHex(ramp, RAMP_LIGHT_1),
+			glowColor: accentLight1,
 			maskOn: false,
 			// Görsel altı maskeleme başlangıç seviyesi varsayılan %60
 			maskStart: 60
@@ -293,24 +340,24 @@ export function defaultAdv(mode = "dark", ramp: string[] = []): AdvState {
 			on: false,
 			// .sidebar { min-width: 4.5rem; max-width: 4.5rem }
 			width: SITE_DEFAULTS.sidebarWidth,
-			selected: seedColor(SIDEBAR_SELECTED_TOKEN.token, mode, ramp, 100),
+			selected: seedColor(SIDEBAR_SELECTED_TOKEN.token, mode, ramp, 100, liveTokens),
 			// .list-item::before { inline-size: 3px; block-size: 16px; border-radius: 3px }
 			indicatorWidth: SITE_DEFAULTS.sidebarIndicatorWidth,
 			indicatorHeight: SITE_DEFAULTS.sidebarIndicatorHeight,
 			indicatorRadius: SITE_DEFAULTS.sidebarIndicatorRadius,
 			// background-color: var(--fds-accent-default)
-			indicatorColor: rampHex(ramp, accentDefaultStep(effectiveMode))
+			indicatorColor: accentDefault
 		},
-		surface: { on: false, colors: seedColors(SURFACE_TOKENS, mode, ramp) },
-		links: { on: false, colors: seedColors(LINK_TOKENS, mode, ramp) },
+		surface: { on: false, colors: seedColors(SURFACE_TOKENS, mode, ramp, liveTokens) },
+		links: { on: false, colors: seedColors(LINK_TOKENS, mode, ramp, liveTokens) },
 		scrollbar: {
 			on: false,
 			// .os-theme-dark/.os-theme-light { --os-size: 10px }
 			size: SITE_DEFAULTS.scrollbarSize,
 			// --os-handle-bg: var(--fds-control-strong-fill-default)
-			handle: seedColor("--fds-control-strong-fill-default", mode, ramp, 54),
+			handle: seedColor("--fds-control-strong-fill-default", mode, ramp, 54, liveTokens),
 			// --os-track-bg-hover: var(--fds-layer-background-default)
-			track: seedColor("--fds-layer-background-default", mode, ramp, 30),
+			track: seedColor("--fds-layer-background-default", mode, ramp, 30, liveTokens),
 			handleRadius: SITE_DEFAULTS.scrollbarHandleRadius,
 			trackRadius: SITE_DEFAULTS.scrollbarTrackRadius
 		},
@@ -321,15 +368,14 @@ export function defaultAdv(mode = "dark", ramp: string[] = []): AdvState {
 			//
 			// İkinci durak `--fds-accent-default`; hangi basamaktan türediği
 			// KİPE BAĞLI (gerekçe: `accentDefaultStep`).
-			badgeFrom: rampHex(ramp, RAMP_LIGHT_1),
-			badgeTo: rampHex(ramp, accentDefaultStep(effectiveMode)),
+			badgeFrom: accentLight1,
+			badgeTo: accentDefault,
 			// .released-badge: linear-gradient(to right, #6371da, var(--fds-accent-tertiary))
 			//
-			// `--fds-accent-tertiary`, `--fds-accent-default` ile AYNI basamaktan
-			// türüyor, üstüne %80 alfa alıyor. Sekiz basamaklı hex ile alfa
-			// taşınıyor (`cc` = %80).
+			// `--fds-accent-tertiary` canlı şablondan %80 alfa ile çözülür;
+			// sekiz basamaklı hex (`cc` = %80) gradyanda geçerli.
 			releasedFrom: SITE_DEFAULTS.releasedBadgeFrom,
-			releasedTo: `${rampHex(ramp, accentDefaultStep(effectiveMode))}cc`,
+			releasedTo: accentTertiary,
 			// .enhanced-highlight: linear-gradient(96.58deg, #66faff -100%, #196a91)
 			enhancedFrom: SITE_DEFAULTS.enhancedFrom,
 			enhancedTo: SITE_DEFAULTS.enhancedTo,
@@ -346,19 +392,19 @@ export function defaultAdv(mode = "dark", ramp: string[] = []): AdvState {
 		banner: {
 			on: false,
 			// .slider-card.selected { outline-color: var(--fds-accent-default) }
-			outlineColor: rampHex(ramp, accentDefaultStep(effectiveMode)),
+			outlineColor: accentDefault,
 			// #progress { height: .3rem; background: #fff; border-radius: 50px }
 			progressHeight: SITE_DEFAULTS.bannerProgressHeight,
 			progressColor: SITE_DEFAULTS.bannerProgressColor,
 			progressRadius: SITE_DEFAULTS.bannerProgressRadius
 		},
-		system: { on: false, colors: seedColors(SYSTEM_TOKENS, mode, ramp) },
+		system: { on: false, colors: seedColors(SYSTEM_TOKENS, mode, ramp, liveTokens) },
 		comments: {
 			on: false,
 			// Sitede yorumun kendi arkaplanı yok; kart yüzeyini temel alıyoruz.
-			bg: seedColor("--fds-card-background-secondary", mode, ramp, 3),
+			bg: seedColor("--fds-card-background-secondary", mode, ramp, 3, liveTokens),
 			radius: SITE_DEFAULTS.overlayRadius,
-			focusColor: rampHex(ramp, accentDefaultStep(effectiveMode))
+			focusColor: accentDefault
 		},
 		player: {
 			on: false,
@@ -367,12 +413,12 @@ export function defaultAdv(mode = "dark", ramp: string[] = []): AdvState {
 			iconColor: "#ffffff",
 			// .slider-rail { block-size: 4px }
 			progressHeight: SITE_DEFAULTS.playerRailHeight,
-			railColor: seedColor("--fds-control-strong-fill-default", mode, ramp, 54),
-			trackColor: rampHex(ramp, accentDefaultStep(effectiveMode)),
-			thumbColor: rampHex(ramp, accentDefaultStep(effectiveMode)),
+			railColor: seedColor("--fds-control-strong-fill-default", mode, ramp, 54, liveTokens),
+			trackColor: accentDefault,
+			thumbColor: accentDefault,
 			glow: false,
-			episodeBg: seedColor("--fds-card-background-default", mode, ramp, 5),
-			currentColor: rampHex(ramp, accentDefaultStep(effectiveMode)),
+			episodeBg: seedColor("--fds-card-background-default", mode, ramp, 5, liveTokens),
+			currentColor: accentDefault,
 			cueOn: false,
 			cueSize: 20,
 			cueColor: "#ffffff",
@@ -460,6 +506,8 @@ export const SURFACE_OWNED_TOKENS: ReadonlySet<string> = new Set(
 
 export function buildAdvTokens(adv: AdvState): Record<string, string> {
 	const map: Record<string, string> = {};
+
+	if (adv.glass.on) Object.assign(map, buildLiquidGlassTokens(adv.glass));
 
 	const put = (
 		specs: { token: string; alpha: boolean }[],
@@ -745,25 +793,31 @@ export function buildAdvRules(adv: AdvState): Record<string, string> {
 			BADGE_TEXT_HIDE_SELECTOR,
 			BADGE_TEXT_SELECTOR,
 			adv.badges.badgeText,
-			// #badge .text-block
-			"text-transform: uppercase; font-size: 10px; font-weight: 600; letter-spacing: .5px;"
+			// #badge .text-block.type-caption: Segoe UI Variable Small, 10px/16px,
+			// 600, .5px letter-spacing, uppercase. `::after` #badge'in altında
+			// olduğu için bu font ailesi/line-height açıkça verilmezse gövde
+			// fontuna (Times) düşüyordu.
+			"font-family: var(--fds-font-family-small); font-size: 10px; font-weight: 600; line-height: 16px; letter-spacing: .5px; text-transform: uppercase;"
 		);
 		putText(
 			RELEASED_TEXT_HIDE_SELECTOR,
 			RELEASED_TEXT_SELECTOR,
 			adv.badges.releasedText,
-			// .released-badge kendi yazı ölçüsünü ezmiyor; sitenin küçük metin
-			// ailesi kullanılıyor.
-			"font-family: var(--fds-font-family-small); font-size: var(--fds-caption-font-size); font-weight: 400;"
+			// .released-badge .text-block.type-caption
+			"font-family: var(--fds-font-family-small); font-size: var(--fds-caption-font-size); font-weight: 400; line-height: 16px;"
 		);
 		putText(
 			ENHANCED_TEXT_HIDE_SELECTOR,
 			ENHANCED_TEXT_SELECTOR,
 			adv.badges.enhancedText,
-			// .enhanced-highlight { font-size: 10px; line-height: 14px } +
-			// içindeki .text-block { font-weight: 600 }
-			"font-size: 10px; line-height: 14px; font-weight: 600;"
+			// Detay sayfasındaki hap varyantı: small, 12px, 400, 12px line-height.
+			"font-family: var(--fds-font-family-small); font-size: var(--fds-caption-font-size); font-weight: 400; line-height: var(--fds-caption-font-size);"
 		);
+		if (adv.badges.enhancedText.trim()) {
+			// Anime kartındaki şerit varyantı: içindeki .text-block.type-caption
+			// 12px/16px/600 hesaplanıyor (parent'ın 10px/14px'i çocuğa geçmiyor).
+			map[ENHANCED_CARD_TEXT_SELECTOR] = "font-weight: 600 !important; line-height: 16px !important;";
+		}
 	}
 
 	// --- Profil fotoğrafı ----------------------------------------------------
@@ -829,6 +883,20 @@ export function buildAdvRules(adv: AdvState): Record<string, string> {
 		}
 	}
 
+	// --- Liquid Glass --------------------------------------------------------
+	// En sona ekleniyor ve aynı seçiciye yazan bölümlerin (Kartlar -> CARD_SELECTOR,
+	// Kenar çubuğu -> SIDEBAR_SELECTOR) gövdesine EKLENİYOR, üstüne yazılmıyor.
+	// `Object.assign` ile başta eklenmiş olsaydı Kartlar bölümü açıkken cam
+	// kuralları komple silinir, `controlledRuleProps` da cam özelliklerini
+	// sahiplenmediği için kapatma sonrası eski bildirimler takılı kalırdı.
+	// Sonda olması ayrıca camın `border-color` / `box-shadow` değerlerinin kart
+	// kuralındaki `border` kısayolundan sonra gelmesini sağlıyor.
+	if (adv.glass.on) {
+		for (const [selector, body] of Object.entries(buildLiquidGlassRules(adv.glass))) {
+			map[selector] = map[selector] ? `${map[selector]} ${body}` : body;
+		}
+	}
+
 	return map;
 }
 
@@ -850,7 +918,8 @@ export const ADV_TOKEN_KEYS: string[] = [
 	.map((s) => s.token)
 	.concat(SIDEBAR_SELECTED_TOKEN.token)
 	.concat(FONT_TOKENS.map((t) => t.token))
-	.concat(FONT_SIZE_TOKENS.map((t) => t.token));
+	.concat(FONT_SIZE_TOKENS.map((t) => t.token))
+	.concat([...GLASS_TOKEN_NAMES]);
 
 /**
  * Kontrollerin bir seçicide YAZABİLECEĞİ özellik adları — seçici başına.
