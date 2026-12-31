@@ -69,7 +69,7 @@ const MIN_SEND_INTERVAL: Duration = Duration::from_secs(4);
 /// en fazla bu kadar sonra bağlanılır.
 const RECONNECT_INTERVAL: Duration = Duration::from_secs(15);
 
-/// Arayüzün üst düzey görünümü. `src/lib/nav.ts` içindeki `NavId` ile eş.
+/// Arayüzün üst düzey görünümü. `src/lib/services/nav.ts` içindeki `NavId` ile eş.
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
 #[serde(rename_all = "camelCase")]
 pub enum View {

@@ -25,12 +25,12 @@ const {
 	buildAdvTokens,
 	defaultAdv,
 	enableEverySection
-} = await import(resolve(root, "src/lib/advancedBuild.ts"));
-const { KNOWN_SELECTORS } = await import(resolve(root, "src/lib/advanced.ts"));
+} = await import(resolve(root, "src/lib/theme/advancedBuild.ts"));
+const { KNOWN_SELECTORS } = await import(resolve(root, "src/lib/theme/advanced.ts"));
 const { BUTTON_TOKENS, DURATION_TOKENS, EASING_TOKEN, HOVER_TOKENS } = await import(
-	resolve(root, "src/lib/customization.ts")
+	resolve(root, "src/lib/theme/customization.ts")
 );
-const { parseDeclarations } = await import(resolve(root, "src/lib/cssDecls.ts"));
+const { parseDeclarations } = await import(resolve(root, "src/lib/theme/cssDecls.ts"));
 
 const everything = enableEverySection(defaultAdv());
 

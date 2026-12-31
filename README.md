@@ -252,7 +252,7 @@ Uygulama içindeki güncelleyici `raw.githubusercontent.com/.../main/updater/lat
 | **Native Çekirdek** | `src-tauri/src/*.rs` | Pencere yönetimi, tema ayrıştırma/üretme (`theme/`), proje kalıcılığı (`projects.rs`), önizleme webview'i ve hesap köprüsü (`preview.rs`) |
 | **Önizleme Köprüsü** | `src-tauri/src/preview_init.js` | Önizleme webview'ine enjekte edilen betik — tema uygulama ve openani.me'nin kendi oturumu üzerinden hesap verisi çekme |
 | **SvelteKit Arayüzü** | `src/` | Editör, ayarlar, ana ekran ve tüm görsel kontroller |
-| **Otomatik Katalog** | `scripts/build-catalog.mjs` | `src/lib/catalog.generated.ts`'i üretir — elle düzenlenmez |
+| **Otomatik Katalog** | `scripts/build-catalog.mjs` | `src/lib/theme/catalog.generated.ts`'i üretir — elle düzenlenmez |
 | **CI/CD** | `.github/workflows/` | Windows + macOS + Linux için imzalı yayın (`release.yml`) ve derleme doğrulama (`test-build.yml`) |
 
 ---

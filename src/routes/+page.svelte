@@ -17,35 +17,38 @@
 		TextBox,
 		ToggleSwitch
 	} from "fluent-svelte-extra";
-	import Tooltip from "$lib/Tooltip.svelte";
-	import { unclip } from "$lib/unclip";
+	import Tooltip from "$lib/components/ui/Tooltip.svelte";
+	import { unclip } from "$lib/services/unclip";
 
 	import { getVersion } from "@tauri-apps/api/app";
 	import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
 	import { openPath } from "@tauri-apps/plugin-opener";
 
-	import AdvancedSections from "$lib/AdvancedSections.svelte";
-	import AboutDialog from "$lib/AboutDialog.svelte";
-	import AppSettings from "$lib/AppSettings.svelte";
-	import LoginDialog from "$lib/LoginDialog.svelte";
-	import UpdateDialog from "$lib/UpdateDialog.svelte";
-	import { checkForUpdate, type UpdateCheck } from "$lib/updater";
-	import ColorField from "$lib/ColorField.svelte";
-	import ColorPicker from "$lib/ColorPicker.svelte";
-	import CssEditor from "$lib/CssEditor.svelte";
-	import Icon from "$lib/Icon.svelte";
-	import StatusBar from "$lib/StatusBar.svelte";
-	import { isEnter } from "$lib/events";
-	import GithubImportDialog from "$lib/GithubImportDialog.svelte";
-	import Launcher from "$lib/Launcher.svelte";
-	import NavRail from "$lib/NavRail.svelte";
-	import Section from "$lib/Section.svelte";
-	import SegmentedControl from "$lib/Segmented.svelte";
-	import TitleBar from "$lib/TitleBar.svelte";
-	import { setPresenceEnabled, updatePresence } from "$lib/discord";
-	import { installEasterEgg } from "$lib/easterEgg";
-	import { applyNewYearTheme } from "$lib/newYear";
-	import Snowfall from "$lib/Snowfall.svelte";
+	import AdvancedSections from "$lib/components/settings/AdvancedSections.svelte";
+	import AboutDialog from "$lib/components/dialogs/AboutDialog.svelte";
+	import AppSettings from "$lib/components/settings/AppSettings.svelte";
+	import LoginDialog from "$lib/components/dialogs/LoginDialog.svelte";
+	import UpdateDialog from "$lib/components/dialogs/UpdateDialog.svelte";
+	import { checkForUpdate, type UpdateCheck } from "$lib/services/updater";
+	import ColorField from "$lib/components/ui/ColorField.svelte";
+	import ColorPicker from "$lib/components/ui/ColorPicker.svelte";
+	import CssEditor from "$lib/components/ui/CssEditor.svelte";
+	import Icon from "$lib/components/ui/Icon.svelte";
+	import StatusBar from "$lib/components/ui/StatusBar.svelte";
+	import { isEnter } from "$lib/services/events";
+	import GithubImportDialog from "$lib/components/dialogs/GithubImportDialog.svelte";
+	import ThemeExportDialog from "$lib/components/dialogs/ThemeExportDialog.svelte";
+	import ThemeImportDialog from "$lib/components/dialogs/ThemeImportDialog.svelte";
+	import ThemeAuditDialog from "$lib/components/dialogs/ThemeAuditDialog.svelte";
+	import Launcher from "$lib/components/layout/Launcher.svelte";
+	import NavRail from "$lib/components/layout/NavRail.svelte";
+	import Section from "$lib/components/ui/Section.svelte";
+	import SegmentedControl from "$lib/components/ui/Segmented.svelte";
+	import TitleBar from "$lib/components/layout/TitleBar.svelte";
+	import { setPresenceEnabled, updatePresence } from "$lib/services/discord";
+	import { installEasterEgg } from "$lib/services/easterEgg";
+	import { applyNewYearTheme } from "$lib/services/newYear";
+	import Snowfall from "$lib/components/layout/Snowfall.svelte";
 	import {
 		SNOW_MAX_FLAKES,
 		SnowWeatherPoller,
@@ -54,8 +57,8 @@
 		isWinterSeason,
 		type SnowLocation,
 		type SnowWeatherState
-	} from "$lib/weather";
-	import type { NavId } from "$lib/nav";
+	} from "$lib/services/weather";
+	import type { NavId } from "$lib/services/nav";
 	import {
 		DEFAULT_SETTINGS,
 		applyAppTheme,
@@ -63,7 +66,7 @@
 		loadSettings,
 		saveSettings,
 		type AppSettings as AppSettingsState
-	} from "$lib/settings";
+	} from "$lib/services/settings";
 	import {
 		deleteProject,
 		importCssText,
@@ -77,7 +80,7 @@
 		type EditorUiState,
 		type Project,
 		type ProjectSummary
-	} from "$lib/projects";
+	} from "$lib/services/projects";
 	import { invoke } from "@tauri-apps/api/core";
 	import {
 		defaultAdv,
@@ -87,9 +90,14 @@
 		controlledRuleProps,
 		ADV_TOKEN_KEYS,
 		type AdvState
-	} from "$lib/advancedBuild";
-	import { extractUrl, mergeRuleOverrides, resolveLength } from "$lib/cssDecls";
-	import { SITE_DEFAULTS, seedColor, seedColors } from "$lib/defaults";
+	} from "$lib/theme/advancedBuild";
+	import { extractUrl, mergeRuleOverrides, resolveLength } from "$lib/theme/cssDecls";
+	import { FDS_TOKENS } from "$lib/theme/catalog.generated";
+	import { SITE_DEFAULTS, catalogDefault, seedColor, seedColors } from "$lib/theme/defaults";
+	import { HistoryManager } from "$lib/history/editorHistory";
+	import { isEditableShortcutTarget, matchEditorShortcut } from "$lib/history/shortcuts";
+	import type { ThemePackage } from "$lib/theme/themePackage";
+	import type { TokenMap } from "$lib/theme/themeAudit";
 	import {
 		LIVE_TOKEN_NAMES,
 		fetchLiveThemeSnapshot,
@@ -97,20 +105,22 @@
 		normalizeLiveThemeSnapshot,
 		reconcileDocWithLive,
 		type LiveThemeData
-	} from "$lib/liveTheme";
-	import { STARTER_MARKER, starterTemplate } from "$lib/starter";
+	} from "$lib/theme/liveTheme";
+	import { STARTER_MARKER, starterTemplate } from "$lib/theme/starter";
 	import {
 		LIQUID_GLASS_TARGET_GROUPS,
 		buildLiquidGlassScript,
 		liquidGlassRuleSelector
-	} from "$lib/liquidGlass";
+	} from "$lib/theme/liquidGlass";
 	import {
 		DEFAULT_ACCENT,
+		accountLogout,
 		applyCssText,
 		applyLiquidGlassScript,
 		applyTheme,
 		debounce,
 		defaultDoc,
+		fetchAccountInfo,
 		previewClearData,
 		previewLoginState,
 		previewNavigate,
@@ -120,9 +130,10 @@
 		setPreviewBounds,
 		writeCssFile,
 		PRESETS,
+		type AccountInfo,
 		type ThemeDoc
-	} from "$lib/theme";
-	import { PARAM_ROUTES, ROUTES, SITE_ORIGIN, VIEWPORTS } from "$lib/routes";
+	} from "$lib/theme/theme";
+	import { PARAM_ROUTES, ROUTES, SITE_ORIGIN, VIEWPORTS } from "$lib/services/routes";
 	import {
 		BADGE_SELECTOR,
 		BADGE_TEXT_SELECTOR,
@@ -152,7 +163,7 @@
 		RELEASED_TEXT_SELECTOR,
 		SCROLLBAR_SELECTOR,
 		SIDEBAR_SELECTOR
-	} from "$lib/advanced";
+	} from "$lib/theme/advanced";
 	import {
 		BUTTON_TEXT_SELECTOR,
 		BUTTON_TOKENS,
@@ -169,7 +180,7 @@
 		hexToRgb,
 		hslToRgb,
 		toCssColor
-	} from "$lib/customization";
+	} from "$lib/theme/customization";
 
 	const RAMP_NAMES = [
 		"accent-light-3",
@@ -309,7 +320,7 @@
 	// --- Üst düzey görünüm ---------------------------------------------------
 	// Uygulama artık doğrudan editöre düşmüyor: açılışta ana ekran gelir.
 	// SvelteKit route'u değil basit bir durum makinesi kullanmamızın gerekçesi
-	// `$lib/nav.ts`'te.
+	// `$lib/services/nav.ts`'te.
 	let view: NavId = "home";
 
 	/**
@@ -458,6 +469,39 @@
 	 */
 	let savedSnapshot = "";
 	let projectStatus = "";
+
+	// --- Geri al / yinele -----------------------------------------------------
+	//
+	// Geçmiş, `projectSignature`ın kapsadığı içerikten (doc + ui + cssText +
+	// externalPath) anlık görüntü tutar. `savedSnapshot` ile "diske kaydedildi"
+	// takibi aynen korunuyor; `HistoryManager` yalnızca undo/redo zaman
+	// çizelgesini yönetiyor. Proje yükleme ve geri alma sırasında
+	// `historySuppressed` yeni kayıt açılmasını engelliyor.
+	interface EditorSnapshot {
+		doc: ThemeDoc;
+		ui: EditorUiState;
+		cssText: string;
+		externalPath: string | null;
+		externalDirty: boolean;
+	}
+	let history: HistoryManager<EditorSnapshot> | null = null;
+	let historyReady = false;
+	let historySuppressed = false;
+	let historyBusy = false;
+	let historySignature = "";
+	/** Bir sonraki kayda zorla yazılacak ad (ör. "Tümünü sıfırla"). */
+	let pendingHistoryLabel: string | null = null;
+	let historyState: {
+		canUndo: boolean;
+		canRedo: boolean;
+		undoLabel: string | null;
+		redoLabel: string | null;
+	} = { canUndo: false, canRedo: false, undoLabel: null, redoLabel: null };
+
+	// Açık projenin zaman damgaları; paket dışa aktarımında başlık bilgisini
+	// korumak için kullanılıyor. Kaydedilmemiş yeni projede 0 kalır.
+	let projectCreatedAt = 0;
+	let projectUpdatedAt = 0;
 
 	// --- Bölüm durumları -----------------------------------------------------
 	// Sayısal varsayılanlar `SITE_DEFAULTS`'tan; hepsi sitenin canlı CSS'inden
@@ -1175,14 +1219,31 @@
 		doc = next;
 	}
 
-	const pushCode = debounce(async (text: string) => {
+	// Kod editöründeki her değişiklik yeni bir nesil numarası alıyor. 250 ms'lik
+	// debounce süresi dolup Rust'tan yanıt geldiğinde, bu arada daha yeni bir
+	// metin ya da proje/geri alma yüklemesi olmadıysa sonuç uygulanıyor. Aksi
+	// hâlde eski bir `applyCssText` yanıtı yeni belgeyi ezerdi.
+	let codePushGen = 0;
+
+	function invalidateCodePush() {
+		codePushGen++;
+	}
+
+	const runCodePush = debounce(async (text: string, gen: number) => {
 		try {
-			adoptDoc(await applyCssText(text, KNOWN_SELECTORS));
+			const next = await applyCssText(text, KNOWN_SELECTORS);
+			if (gen !== codePushGen || cssText !== text) return;
+			adoptDoc(next);
 			error = "";
 		} catch (e) {
-			error = String(e);
+			if (gen === codePushGen) error = String(e);
 		}
 	}, 250);
+
+	function pushCode(text: string) {
+		const gen = ++codePushGen;
+		runCodePush(text, gen);
+	}
 
 	function onCodeChange(event: CustomEvent<string>) {
 		cssText = event.detail;
@@ -1336,6 +1397,7 @@
 			externalDirty = false;
 			editorTab = "code";
 			cssText = contents;
+			invalidateCodePush();
 			adoptDoc(await importCssText(contents, KNOWN_SELECTORS));
 
 			// Editöre dosyanın HAM metnini bırakmıyoruz; sistemin gerçekten
@@ -1833,13 +1895,22 @@
 
 	async function resetAll() {
 		confirmResetAll = false;
+		// Sıfırlama, önceki slider hareketiyle aynı coalesce penceresine
+		// düşüp onunla birleşmesin; tek ve açık etiketli bir adım olsun.
+		history?.sealCoalesce();
+		pendingHistoryLabel = "Tümünü sıfırla";
 		resetState();
 
 		fileStatus = externalPath
 			? "Tema varsayılana döndürüldü. Diske yazmak için Kaydet'e basın."
 			: "Tema varsayılana döndürüldü.";
 
-		await afterReset();
+		try {
+			await afterReset();
+			await tick();
+		} finally {
+			pendingHistoryLabel = null;
+		}
 	}
 
 	// --- Proje: durum yakalama ve geri yükleme -------------------------------
@@ -1906,16 +1977,274 @@
 			? "Kaydedildi"
 			: "Henüz kaydedilmedi";
 
+	// --- Geri al / yinele zaman çizelgesi ------------------------------------
+	//
+	// `HistoryManager` saf TS modülü; burada yalnızca editör durumunun klonunu
+	// alıp geri yüklüyoruz. Klon şart: Svelte kontrolleri `doc`/`adv` içindeki
+	// nesneleri yerinde değiştirebiliyor, kopyalanmış anlık görüntü olmasa
+	// geçmişteki kayıtlar da aynı nesneyi gösterirdi.
+	function takeSnapshot(): EditorSnapshot {
+		return {
+			doc: structuredClone(doc),
+			ui: structuredClone(uiState),
+			cssText,
+			externalPath,
+			externalDirty
+		};
+	}
+
+	function syncHistoryUi() {
+		if (!history) return;
+		historyState = {
+			canUndo: history.canUndo,
+			canRedo: history.canRedo,
+			undoLabel: history.undoLabel,
+			redoLabel: history.redoLabel
+		};
+	}
+
+	/** Proje/import yüklemesi bittiğinde geçmişi tek kayıtla tazeler. */
+	function resetHistory(snapshot?: EditorSnapshot) {
+		const snap = snapshot ?? takeSnapshot();
+		if (!history) history = new HistoryManager<EditorSnapshot>(snap, { maxEntries: 100 });
+		else history.reset(snap);
+		historyReady = true;
+		historySignature = projectSignature;
+		pendingHistoryLabel = null;
+		syncHistoryUi();
+	}
+
 	/**
-	 * Başlık çubuğunun orta bölgesinde duran bağlam metni.
-	 * Editörde açık projeyi, diğer görünümlerde görünümün adını gösteriyor.
+	 * İki değer arasındaki ilk farklı yaprak yolunu döndürür.
+	 *
+	 * Coalesce anahtarı buradan türetiliyor: accent slider'ı sürüklenirken
+	 * ilk fark her zaman `doc.accent.0` olur, böylece ardışık olaylar tek geri
+	 * al adımında toplanır. Bir token'ı değiştiren kontrol de aynı token adı
+	 * boyunca aynı anahtarı korur.
 	 */
-	$: titleContext =
-		view === "editor"
-			? `${projectName}${dirty ? " •" : ""}`
-			: view === "settings"
-				? "Ayarlar"
-				: "Ana Sayfa";
+	function firstDiffPath(
+		a: unknown,
+		b: unknown,
+		prefix: string,
+		ignoreTop?: ReadonlySet<string>
+	): string | null {
+		if (Object.is(a, b)) return null;
+		if (
+			a === null ||
+			b === null ||
+			typeof a !== "object" ||
+			typeof b !== "object"
+		) {
+			return prefix;
+		}
+		if (Array.isArray(a) || Array.isArray(b)) {
+			if (!Array.isArray(a) || !Array.isArray(b)) return prefix;
+			const length = Math.max(a.length, b.length);
+			for (let i = 0; i < length; i++) {
+				const diff = firstDiffPath(a[i], b[i], `${prefix}.${i}`);
+				if (diff) return diff;
+			}
+			return null;
+		}
+		const left = a as Record<string, unknown>;
+		const right = b as Record<string, unknown>;
+		const keys = [
+			...Object.keys(left),
+			...Object.keys(right).filter((key) => !Object.prototype.hasOwnProperty.call(left, key))
+		];
+		for (const key of keys) {
+			// `projectSignature`nin dışarıda bıraktığı çalışma alanı tercihleri
+			// (sekme, viewport, sayfa yolu, kip) geçmişte de adım/karşılaştırma
+			// sebebi sayılmamalı; aksi hâlde sekme değiştirmek coalesce anahtarını
+			// bozabiliyordu.
+			if (prefix === "ui" && ignoreTop?.has(key)) continue;
+			const diff = firstDiffPath(left[key], right[key], `${prefix}.${key}`);
+			if (diff) return diff;
+		}
+		return null;
+	}
+
+	const HISTORY_IGNORED_UI_KEYS: ReadonlySet<string> = new Set([
+		"editMode",
+		"editorTab",
+		"seedMode",
+		"viewport",
+		"currentPath"
+	]);
+
+	function historyCoalesceKey(prev: EditorSnapshot, next: EditorSnapshot): string | undefined {
+		// Kod sekmesindeki değişikliklerde `cssText` anında değişir, `doc` ise
+		// 250 ms'lik applyCssText yanıtıyla gelir. İkisi aynı anahtarla
+		// birleşmezse tek bir yazma işlemi iki geri al adımına bölünürdü.
+		if (next.ui.editorTab === "code") return "code";
+		if (prev.cssText !== next.cssText) return "code";
+		if (prev.externalPath !== next.externalPath) return "external";
+		const docDiff = firstDiffPath(prev.doc, next.doc, "doc");
+		if (docDiff) return docDiff;
+		const uiDiff = firstDiffPath(prev.ui, next.ui, "ui", HISTORY_IGNORED_UI_KEYS);
+		return uiDiff ?? undefined;
+	}
+
+	/** Geri al düğmesinin ipucunda ve geçmiş listesinde görünen ad. */
+	function historyLabel(prev: EditorSnapshot, next: EditorSnapshot, key: string | undefined): string {
+		if (key === "code") return "CSS değişikliği";
+		if (key === "external") return "Harici dosya";
+		const docDiff = firstDiffPath(prev.doc, next.doc, "doc");
+		if (docDiff) {
+			if (docDiff.startsWith("doc.accent")) return "Vurgu rengi";
+			if (
+				docDiff.startsWith("doc.controlCornerRadius") ||
+				docDiff.startsWith("doc.overlayCornerRadius")
+			) {
+				return "Köşe yuvarlaklığı";
+			}
+			if (docDiff.startsWith("doc.tokenOverrides.")) {
+				return `Token ${docDiff.slice("doc.tokenOverrides.".length)}`;
+			}
+			if (docDiff.startsWith("doc.ruleOverrides.")) {
+				return `Kural ${docDiff.slice("doc.ruleOverrides.".length)}`;
+			}
+			if (docDiff.startsWith("doc.mode")) return "Tema modu";
+			return "Tema değişikliği";
+		}
+		const uiDiff = firstDiffPath(prev.ui, next.ui, "ui", HISTORY_IGNORED_UI_KEYS);
+		if (uiDiff?.startsWith("ui.adv")) return "Gelişmiş ayar";
+		return "Ayar değişikliği";
+	}
+
+	function recordHistoryState() {
+		if (!history) return;
+		const prev = history.present;
+		const next = takeSnapshot();
+		const docDiff = firstDiffPath(prev.doc, next.doc, "doc");
+		const externalChanged =
+			prev.externalPath !== next.externalPath || prev.externalDirty !== next.externalDirty;
+		const cssChanged = prev.cssText !== next.cssText;
+
+		// Görsel modda `push()` 16 ms sonra `doc`tan kanonik CSS üretip
+		// `cssText`i günceller. Ayrıca yeni rampa gelince kapalı bölümlerin
+		// görünen varsayılanları (`hoverColors`, `adv.cards` gibi) tohumdan
+		// tazelenir. İkisi de kullanıcı düzenlemesi değil, aynı değişikliğin
+		// türevidir: `doc` ve harici dosya değişmediyse yeni bir geri al adımı
+		// açmamalı, mevcut kaydın kopyasını tazelemeli. Aksi hâlde tek bir
+		// vurgu değişikliği üç adıma bölünür ve ilk iki geri alma görünürde
+		// hiçbir şey değiştirmezdi.
+		//
+		// Kod sekmesinde `cssText` değişimi kullanıcının yazdığı metindir;
+		// asla türetilmiş sayılmaz (yanıt gecikirse doc farkı sonradan gelir).
+		if (!docDiff && !externalChanged && !(next.ui.editorTab === "code" && cssChanged)) {
+			prev.ui = next.ui;
+			prev.cssText = next.cssText;
+			historySignature = projectSignature;
+			return;
+		}
+
+		const key = historyCoalesceKey(prev, next);
+		const label = pendingHistoryLabel ?? historyLabel(prev, next, key);
+		pendingHistoryLabel = null;
+		history.push(next, {
+			label,
+			coalesceKey: key,
+			// Kod düzenlemede debounce 250 ms; birkaç yavaş yanıtı da tek adımda
+			// toplamak için pencereyi biraz daha geniş tutuyoruz.
+			coalesceWindowMs: key === "code" ? 1500 : undefined
+		});
+		historySignature = projectSignature;
+		syncHistoryUi();
+	}
+
+
+	// İzleyici: proje imzası değiştiğinde (ve yükleme/geri alma sürmüyorsa)
+	// yeni bir anlık görüntü kaydeder.
+	$: if (historyReady && !historySuppressed && projectSignature !== historySignature) {
+		recordHistoryState();
+	}
+
+	async function applyHistorySnapshot(snap: EditorSnapshot) {
+		historySuppressed = true;
+		try {
+			// Sekme, viewport ve önizleme sayfası çalışma alanı tercihidir; geri
+			// alma kullanıcıyı başka bir sekmeye/sayfaya savurmamalı.
+			const keepTab = editorTab;
+			const keepViewport = viewport;
+			const keepPath = currentPath;
+			// Ham CSS yalnızca anlık görüntü de kod sekmesinden alındıysa ve
+			// kullanıcı hâlâ kod sekmesindeyse geri gelmeli. Görsel moddaki
+			// (veya görsele dönülmüş) bir geri almada `push(true)`ın ürettiği
+			// kanonik CSS doğru metindir; eski türetilmiş kopyayı geri koymak
+			// kod ile kontrolleri birbirinden ayırırdı.
+			const restoreRawCss = keepTab === "code" && snap.ui.editorTab === "code";
+
+			adopting = true;
+			restoreUi(snap.ui);
+			editorTab = keepTab;
+			viewport = keepViewport;
+			currentPath = keepPath;
+
+			doc = structuredClone(snap.doc);
+			if (doc.accent) {
+				accentH = doc.accent[0];
+				accentS = doc.accent[1];
+				accentL = doc.accent[2];
+			}
+			cssText = snap.cssText;
+			externalPath = snap.externalPath;
+			externalDirty = snap.externalDirty;
+			lastPushed = JSON.stringify(doc);
+			invalidateCodePush();
+
+			await tick();
+			const restoredCss = snap.cssText;
+			// Dokümanı önizlemeye uygula.
+			await push(true);
+			if (restoreRawCss && cssText !== restoredCss) cssText = restoredCss;
+			await tick();
+			historySignature = projectSignature;
+		} finally {
+			historySuppressed = false;
+			syncHistoryUi();
+		}
+	}
+
+	async function stepHistory(direction: "undo" | "redo") {
+		if (historyBusy || !history) return;
+		if (direction === "undo" ? !history.canUndo : !history.canRedo) return;
+		historyBusy = true;
+		try {
+			const snap = direction === "undo" ? history.undo() : history.redo();
+			if (snap) await applyHistorySnapshot(snap);
+		} finally {
+			historyBusy = false;
+			syncHistoryUi();
+		}
+	}
+
+	function doUndo() {
+		return stepHistory("undo");
+	}
+
+	function doRedo() {
+		return stepHistory("redo");
+	}
+
+	/** Slider sürüklemesi bittiğinde açık coalesce zincirini kapatır. */
+	function sealHistoryCoalesce() {
+		history?.sealCoalesce();
+	}
+
+	function onGlobalKeydown(event: KeyboardEvent) {
+		if (view !== "editor" || modalOpen) return;
+		const action = matchEditorShortcut(event);
+		if (!action) return;
+		const editable = isEditableShortcutTarget(event.target);
+		// Metin alanlarında/CodeMirror'da Ctrl+Z yerel geri alma yığınına aittir.
+		if (editable && (action === "undo" || action === "redo")) return;
+		event.preventDefault();
+		if (action === "undo") void doUndo();
+		else if (action === "redo") void doRedo();
+		else if (action === "save") saveCurrentProject();
+		else if (action === "saveAs") askName();
+	}
 
 	/**
 	 * Eski projelerde yeni bölüm alanları (ör. `glass`) yoktur. Kayıtlı `adv`
@@ -1985,42 +2314,52 @@
 
 	/** Editörü, kaydedilmiş bir projenin tam durumuna getirir. */
 	async function applyProject(project: Project) {
-		editingTitle = false;
-		projectId = project.id;
-		projectName = project.name;
-		projectSource = project.source;
-		coverImage = project.coverImage;
-		externalPath = project.externalPath;
-		externalDirty = false;
-		cssText = project.cssText;
+		historySuppressed = true;
+		try {
+			editingTitle = false;
+			projectId = project.id;
+			projectName = project.name;
+			projectSource = project.source;
+			coverImage = project.coverImage;
+			projectCreatedAt = project.createdAt;
+			projectUpdatedAt = project.updatedAt;
+			externalPath = project.externalPath;
+			externalDirty = false;
+			cssText = project.cssText;
+			invalidateCodePush();
 
-		// Kontrol durumu bozuksa (elle düzenlenmiş ya da eski sürüm) temayı yine
-		// de yüklüyoruz — kullanıcı çalışmasını asla kaybetmemeli.
-		if (isUiState(project.ui)) {
-			restoreUi(project.ui);
-		} else {
-			projectStatus = "Kontrol durumu okunamadı; tema yüklendi, kontroller varsayılana döndü.";
+			// Kontrol durumu bozuksa (elle düzenlenmiş ya da eski sürüm) temayı yine
+			// de yüklüyoruz — kullanıcı çalışmasını asla kaybetmemeli.
+			if (isUiState(project.ui)) {
+				restoreUi(project.ui);
+			} else {
+				projectStatus = "Kontrol durumu okunamadı; tema yüklendi, kontroller varsayılana döndü.";
+			}
+
+			// `adoptDoc`'takiyle aynı gerekçe: kaydedilen belgeyi TEMEL al, bir
+			// sonraki reaktif turda kontrollerden yeniden üretip ezme.
+			//
+			// Proje eski bir mevsimde kaydedilmiş olabilir: canlı tabanı güncel
+			// siteyle eşitle, varsayılan vurgu kullanıcı dokunmamışsa yeni tabana
+			// taşınsın (özel vurgu korunur).
+			const reconciled = reconcileDocWithLive(project.doc, liveSite).doc;
+			adopting = true;
+			doc = reconciled;
+			if (reconciled.accent) {
+				accentH = reconciled.accent[0];
+				accentS = reconciled.accent[1];
+				accentL = reconciled.accent[2];
+			}
+			lastPushed = JSON.stringify(reconciled);
+
+			await tick();
+			await push(true);
+			go(currentPath);
+			await tick();
+			resetHistory();
+		} finally {
+			historySuppressed = false;
 		}
-
-		// `adoptDoc`'takiyle aynı gerekçe: kaydedilen belgeyi TEMEL al, bir
-		// sonraki reaktif turda kontrollerden yeniden üretip ezme.
-		//
-		// Proje eski bir mevsimde kaydedilmiş olabilir: canlı tabanı güncel
-		// siteyle eşitle, varsayılan vurgu kullanıcı dokunmamışsa yeni tabana
-		// taşınsın (özel vurgu korunur).
-		const reconciled = reconcileDocWithLive(project.doc, liveSite).doc;
-		adopting = true;
-		doc = reconciled;
-		if (reconciled.accent) {
-			accentH = reconciled.accent[0];
-			accentS = reconciled.accent[1];
-			accentL = reconciled.accent[2];
-		}
-		lastPushed = JSON.stringify(reconciled);
-
-		await tick();
-		await push(true);
-		go(currentPath);
 	}
 
 	async function openProject(id: string) {
@@ -2043,34 +2382,43 @@
 
 	/** Sıfırdan yeni bir tema. Henüz diskte yok; ilk kaydetmede oluşur. */
 	async function createProject() {
-		editingTitle = false;
-		// `true`: Ayarlar'da seçilen önizleme modu (bkz. `resetState` başlığı)
-		// yeni temaya taşınsın, sessizce "Koyu"ya dönmesin.
-		resetState(true);
-		projectId = "";
-		projectName = "Yeni tema";
-		projectSource = null;
-		coverImage = null;
-		externalPath = null;
-		externalDirty = false;
-		fileStatus = "";
-		projectStatus = "";
+		historySuppressed = true;
+		try {
+			editingTitle = false;
+			invalidateCodePush();
+			// `true`: Ayarlar'da seçilen önizleme modu (bkz. `resetState` başlığı)
+			// yeni temaya taşınsın, sessizce "Koyu"ya dönmesin.
+			resetState(true);
+			projectId = "";
+			projectName = "Yeni tema";
+			projectSource = null;
+			coverImage = null;
+			projectCreatedAt = 0;
+			projectUpdatedAt = 0;
+			externalPath = null;
+			externalDirty = false;
+			fileStatus = "";
+			projectStatus = "";
 
-		editorTab = tabFromMode(settings.defaultEditMode);
-		viewport = settings.defaultViewport;
-		currentPath = settings.defaultPreviewPath;
+			editorTab = tabFromMode(settings.defaultEditMode);
+			viewport = settings.defaultViewport;
+			currentPath = settings.defaultPreviewPath;
 
-		// CSS'i burada üretiyoruz ki `cssText` yerine oturmuş olsun; aksi hâlde
-		// aşağıdaki imza henüz boş metinle alınır ve proje daha ilk karede
-		// "kaydedilmemiş değişiklik" gibi görünürdü.
-		await afterReset();
-		go(currentPath);
+			// CSS'i burada üretiyoruz ki `cssText` yerine oturmuş olsun; aksi hâlde
+			// aşağıdaki imza henüz boş metinle alınır ve proje daha ilk karede
+			// "kaydedilmemiş değişiklik" gibi görünürdü.
+			await afterReset();
+			go(currentPath);
 
-		hasOpenProject = true;
-		view = "editor";
-		await tick();
-		// Dokunulmamış yeni bir tema "kaydedilmemiş değişiklik" sayılmasın.
-		savedSnapshot = projectSignature;
+			hasOpenProject = true;
+			view = "editor";
+			await tick();
+			// Dokunulmamış yeni bir tema "kaydedilmemiş değişiklik" sayılmasın.
+			savedSnapshot = projectSignature;
+			resetHistory();
+		} finally {
+			historySuppressed = false;
+		}
 	}
 
 	let namingOpen = false;
@@ -2112,7 +2460,10 @@
 			});
 			projectId = saved.id;
 			projectName = saved.name;
+			projectCreatedAt = saved.createdAt;
+			projectUpdatedAt = saved.updatedAt;
 			savedSnapshot = projectSignature;
+			history?.markSaved();
 			projectStatus = `"${saved.name}" kaydedildi.`;
 			error = "";
 			await refreshProjects();
@@ -2131,6 +2482,7 @@
 
 	let confirmLeave = false;
 	let pendingView: NavId = "home";
+	let pendingAction: (() => void) | null = null;
 
 	/**
 	 * Editörden ayrılırken kaydedilmemiş işi korur.
@@ -2147,6 +2499,22 @@
 	// işleyicilere bağlı; burada ikinci bir uygulama yolu yok.
 	let starterOpen = false;
 	let githubImportOpen = false;
+	/** Editörden/starter diyalogundan açılan tema paketi içe aktarma. */
+	let packageImportOpen = false;
+	/** Tema paketi dışa aktarma diyaloğu (ana ekrandan ya da editörden). */
+	let exportOpen = false;
+	let exportName = "Tema";
+	let exportDoc: ThemeDoc = doc;
+	let exportUi: EditorUiState | undefined = undefined;
+	let exportCss = "";
+	let exportCover: string | null = null;
+	let exportSource: string | null = null;
+	let exportCreatedAt: number | undefined = undefined;
+	let exportUpdatedAt: number | undefined = undefined;
+	/** WCAG kontrast + CSS kalite denetimi diyaloğu. */
+	let auditOpen = false;
+	/** Denetim diyaloğuna verilen etkin token haritası (reaktif türetilir). */
+	let auditTokens: TokenMap = {};
 
 	/**
 	 * "Mevcut bir temayı düzenle" — seçiciyi kaydırma listesine çeviren adım.
@@ -2179,6 +2547,11 @@
 	function startFromFile() {
 		starterOpen = false;
 		openFileFromHome();
+	}
+
+	function startFromPackage() {
+		starterOpen = false;
+		packageImportOpen = true;
 	}
 
 	function startFromExisting(id: string) {
@@ -2239,6 +2612,7 @@
 
 			// Kapalıyken ne yapılacağını soruyoruz; "Kaydet" derse ad kutusu
 			// (gerekiyorsa) oradan açılır.
+			pendingAction = null;
 			pendingView = next;
 			confirmLeave = true;
 			return;
@@ -2257,14 +2631,41 @@
 		navigate("home");
 	}
 
+	function runWithUnsavedGuard(action: () => void) {
+		if (view === "editor" && dirty) {
+			if (settings.autoSaveOnLeave) {
+				if (projectId) persistProject().then(action);
+				else askName(action);
+				return;
+			}
+			pendingAction = action;
+			confirmLeave = true;
+			return;
+		}
+		action();
+	}
+
 	function leaveWithoutSaving() {
 		confirmLeave = false;
 		savedSnapshot = projectSignature; // bir daha sormasın
+		if (pendingAction) {
+			const action = pendingAction;
+			pendingAction = null;
+			action();
+			return;
+		}
 		view = pendingView;
 	}
 
 	function saveAndLeave() {
 		confirmLeave = false;
+		if (pendingAction) {
+			const action = pendingAction;
+			pendingAction = null;
+			if (projectId) persistProject().then(action);
+			else askName(action);
+			return;
+		}
 		if (projectId) persistProject().then(() => (view = pendingView));
 		else askName(() => (view = pendingView));
 	}
@@ -2341,6 +2742,200 @@
 		}
 	}
 
+	/** Editördeki açık temayı paket diyaloğuna doldurur. */
+	function openExportDialog() {
+		exportName = projectName || "Tema";
+		// Klon: diyalog açıkken arka planda bir reaktif tur `doc`/`ui` içindeki
+		// nesneleri değiştirse bile dışa aktarılan anlık görüntü sabit kalsın.
+		exportDoc = structuredClone(doc);
+		exportUi = structuredClone(uiState);
+		exportCss = cssText;
+		exportCover = coverImage;
+		exportSource = projectSource;
+		exportCreatedAt = projectCreatedAt || undefined;
+		exportUpdatedAt = projectUpdatedAt || undefined;
+		exportOpen = true;
+	}
+
+	/** Ana ekrandaki "⋮" menüsünden: kayıtlı projeyi paket diyaloğunda aç. */
+	async function handleExportPackage(id: string) {
+		try {
+			const project = await loadProject(id);
+			exportName = project.name;
+			exportDoc = project.doc;
+			exportUi = isUiState(project.ui) ? project.ui : undefined;
+			exportCss = project.cssText;
+			exportCover = project.coverImage;
+			exportSource = project.source;
+			exportCreatedAt = project.createdAt || undefined;
+			exportUpdatedAt = project.updatedAt || undefined;
+			exportOpen = true;
+			error = "";
+		} catch (e) {
+			error = String(e);
+		}
+	}
+
+	/**
+	 * `.oatheme.json` ya da paylaşım kodundan doğrulanmış paketi içe aktarır.
+	 *
+	 * GitHub/CSS içe aktarımıyla aynı yolu izliyor: sıfırla → belgeyi yerleştir →
+	 * yeni proje olarak kaydet. Pakette `ui` varsa kontrol durumu (bölümlerin
+	 * açık/kapalı hâli, seçili sekmeler) korunur; yoksa `adoptDoc` dokümandan
+	 * türetir.
+	 */
+	async function handleImportPackage(pkg: ThemePackage) {
+		historySuppressed = true;
+		try {
+			invalidateCodePush();
+			resetState(true);
+			await tick();
+
+			const pkgUi: EditorUiState | null = pkg.ui && isUiState(pkg.ui) ? pkg.ui : null;
+			adopting = true;
+			adoptDoc(structuredClone(pkg.doc));
+			if (pkgUi) restoreUi(pkgUi);
+			if (!pkgUi) {
+				editorTab = "basic";
+				viewport = settings.defaultViewport;
+				currentPath = settings.defaultPreviewPath;
+			}
+
+			if (doc.accent) {
+				accentH = doc.accent[0];
+				accentS = doc.accent[1];
+				accentL = doc.accent[2];
+			}
+
+			projectId = "";
+			projectName = pkg.name?.trim() || "İçe aktarılan tema";
+			projectSource = pkg.source ?? null;
+			coverImage = pkg.cover ?? null;
+			projectCreatedAt = pkg.createdAt ?? 0;
+			projectUpdatedAt = pkg.updatedAt ?? 0;
+			externalPath = null;
+			externalDirty = false;
+			fileStatus = "";
+
+			await tick();
+			await push(true);
+			captureBaseline();
+			go(currentPath);
+
+			hasOpenProject = true;
+			view = "editor";
+
+			await persistProject();
+			projectStatus = `"${projectName}" içe aktarıldı ve proje olarak kaydedildi.`;
+			error = "";
+			await tick();
+			resetHistory();
+		} catch (e) {
+			error = String(e);
+		} finally {
+			historySuppressed = false;
+		}
+	}
+
+	/**
+	 * Denetim için etkin token haritası: katalog varsayılanları → canlı site
+	 * değerleri → güncel accent rampası → doküman tohumları/ezmeleri.
+	 * Sıra önemli; son yazan gerçek önizlemedeki değeri taşır.
+	 */
+	function buildAuditTokenMap(
+		activeDoc: ThemeDoc,
+		live: Record<string, string> | undefined,
+		activeRamp: string[]
+	): TokenMap {
+		const mode =
+			activeDoc.mode === "system"
+				? typeof window !== "undefined" &&
+					window.matchMedia("(prefers-color-scheme: light)").matches
+					? "light"
+					: "dark"
+				: activeDoc.mode;
+		const map: TokenMap = {};
+		for (const token of FDS_TOKENS) {
+			const value = catalogDefault(token.name, mode);
+			if (value !== undefined) map[token.name] = value;
+		}
+		if (live) {
+			for (const [name, value] of Object.entries(live)) map[name] = value;
+		}
+		const rampValues = activeRamp.length === 7 ? activeRamp : DEFAULT_ACCENT_RAMP;
+		RAMP_NAMES.forEach((name, index) => {
+			const value = rampValues[index];
+			if (value) map[`--fds-${name}`] = value;
+		});
+		if (activeDoc.seedTokens) Object.assign(map, activeDoc.seedTokens);
+		if (activeDoc.tokenOverrides) Object.assign(map, activeDoc.tokenOverrides);
+		return map;
+	}
+
+	// Token haritası yalnızca diyalog açıkken hesaplanır: katalog çözümü
+	// yüzlerce token'ı kapsıyor, slider sürüklerken her karede yapılmasın.
+	$: auditTokens = auditOpen ? buildAuditTokenMap(doc, liveTokens, ramp) : {};
+
+	function updateAdvColorSection(
+		key: "text" | "surface" | "links" | "system",
+		index: number,
+		hex: string
+	) {
+		const section = adv[key];
+		const colors = section.colors.map((color, i) =>
+			i === index ? { hex, alpha: 100 } : color
+		);
+		if (key === "text") adv = { ...adv, text: { ...adv.text, on: true, colors } };
+		else if (key === "surface") adv = { ...adv, surface: { ...adv.surface, on: true, colors } };
+		else if (key === "links") adv = { ...adv, links: { ...adv.links, on: true, colors } };
+		else adv = { ...adv, system: { ...adv.system, on: true, colors } };
+	}
+
+	/**
+	 * Denetim diyaloğundan gelen erişilebilir renk önerisini yürürlükteki
+	 * kontrol durumuna yazar. Token bir bölüm tarafından sahipleniliyorsa
+	 * doğrudan `doc.tokenOverrides`a yazmak yeterli değildir: bir sonraki
+	 * kontrol turu sahiplenilen anahtarları silip `tokenMap`ten yeniden
+	 * üretir. Bu yüzden bilinen gruplar ilgili renk yuvasına yönlendiriliyor.
+	 */
+	function applyAuditFix(token: string, hex: string) {
+		const opaque = { hex, alpha: 100 };
+		const hoverIndex = HOVER_TOKENS.findIndex((spec) => spec.token === token);
+		if (hoverIndex >= 0) {
+			hoverEnabled = true;
+			hoverColors = hoverColors.map((color, i) => (i === hoverIndex ? opaque : color));
+			return;
+		}
+		const buttonIndex = BUTTON_TOKENS.findIndex((spec) => spec.token === token);
+		if (buttonIndex >= 0) {
+			buttonsEnabled = true;
+			buttonColors = buttonColors.map((color, i) => (i === buttonIndex ? opaque : color));
+			return;
+		}
+		const groups: {
+			key: "text" | "surface" | "links" | "system";
+			tokens: { token: string }[];
+		}[] = [
+			{ key: "text", tokens: TEXT_TOKENS },
+			{ key: "surface", tokens: SURFACE_TOKENS },
+			{ key: "links", tokens: LINK_TOKENS },
+			{ key: "system", tokens: SYSTEM_TOKENS }
+		];
+		for (const group of groups) {
+			const index = group.tokens.findIndex((spec) => spec.token === token);
+			if (index >= 0) {
+				updateAdvColorSection(group.key, index, hex);
+				return;
+			}
+		}
+		if (token === SIDEBAR_SELECTED_TOKEN.token) {
+			adv = { ...adv, sidebar: { ...adv.sidebar, on: true, selected: opaque } };
+			return;
+		}
+		// Hiçbir kontrolün sahiplenmediği bir token: doğrudan ezme yaz.
+		doc = { ...doc, tokenOverrides: { ...doc.tokenOverrides, [token]: hex } };
+	}
+
 	/**
 	 * GitHub'dan çekilen CSS'i içe aktarır.
 	 *
@@ -2349,7 +2944,9 @@
 	 * geri kalan her kural ham CSS'te olduğu gibi korunuyor.
 	 */
 	async function handleImport(payload: { css: string; name: string; source: string }) {
+		historySuppressed = true;
 		try {
+			invalidateCodePush();
 			// `resetAll` değil: onun asenkron yeniden üretimi, aşağıda yüklenen
 			// temanın CSS'ini ezebilirdi (bkz. `resetState` başlığındaki not).
 			// `true`: Ayarlar'daki önizleme modu, içe aktarılan CSS modu
@@ -2364,6 +2961,8 @@
 			projectName = payload.name;
 			projectSource = payload.source;
 			coverImage = null;
+			projectCreatedAt = 0;
+			projectUpdatedAt = 0;
 			externalPath = null;
 			externalDirty = false;
 			editorTab = "basic";
@@ -2387,26 +2986,39 @@
 			await persistProject();
 			projectStatus = `"${payload.name}" içe aktarıldı ve proje olarak kaydedildi.`;
 			error = "";
+			await tick();
+			resetHistory();
 		} catch (e) {
 			error = String(e);
+		} finally {
+			historySuppressed = false;
 		}
 	}
 
 	/** Ana ekrandan doğrudan bir .css dosyası açmak. */
 	async function openFileFromHome() {
-		await openExternal();
-		if (!externalPath) return;
-		projectId = "";
-		projectName = externalPath.split(/[\\/]/).pop()?.replace(/\.css$/i, "") || "Harici tema";
-		projectSource = null;
-		coverImage = null;
-		editorTab = tabFromMode(settings.defaultEditMode);
-		viewport = settings.defaultViewport;
-		currentPath = settings.defaultPreviewPath;
-		hasOpenProject = true;
-		view = "editor";
-		await tick();
-		savedSnapshot = projectSignature;
+		historySuppressed = true;
+		try {
+			invalidateCodePush();
+			await openExternal();
+			if (!externalPath) return;
+			projectId = "";
+			projectName = externalPath.split(/[\\/]/).pop()?.replace(/\.css$/i, "") || "Harici tema";
+			projectSource = null;
+			coverImage = null;
+			projectCreatedAt = 0;
+			projectUpdatedAt = 0;
+			editorTab = tabFromMode(settings.defaultEditMode);
+			viewport = settings.defaultViewport;
+			currentPath = settings.defaultPreviewPath;
+			hasOpenProject = true;
+			view = "editor";
+			await tick();
+			savedSnapshot = projectSignature;
+			resetHistory();
+		} finally {
+			historySuppressed = false;
+		}
 	}
 
 	/**
@@ -2461,6 +3073,8 @@
 	 * görünürdü.
 	 */
 	async function onLoggedOut() {
+		clearAccountState();
+		loggedIn = false;
 		await new Promise((resolve) => setTimeout(resolve, 250));
 		await refreshLoginState();
 	}
@@ -2493,6 +3107,77 @@
 	// özellikle eski (çerez okuyan) yolunda bırakıldı.
 	let loggedIn = false;
 	let loginTimer: ReturnType<typeof setInterval> | null = null;
+	let accountInfo: AccountInfo | null = null;
+	let accountLoading = false;
+	let accountError = "";
+	let accountLoggingOut = false;
+	let accountMenuOpen = false;
+	let accountRetryTimer: ReturnType<typeof setTimeout> | null = null;
+	let accountRetryCount = 0;
+	const ACCOUNT_RETRY_DELAYS = [3000, 6000, 10000];
+
+	function clearAccountState() {
+		if (accountRetryTimer) {
+			clearTimeout(accountRetryTimer);
+			accountRetryTimer = null;
+		}
+		accountRetryCount = 0;
+		accountInfo = null;
+		accountError = "";
+	}
+
+	async function refreshAccountInfo(silent = false) {
+		if (!loggedIn || accountLoading) return;
+		accountLoading = true;
+		if (!silent) accountError = "";
+		try {
+			const info = await fetchAccountInfo();
+			if (!loggedIn) return;
+			accountInfo = info;
+			accountError = "";
+			accountRetryCount = 0;
+			if (accountRetryTimer) {
+				clearTimeout(accountRetryTimer);
+				accountRetryTimer = null;
+			}
+		} catch (e) {
+			if (!loggedIn) return;
+			accountError = String(e);
+			// Açılışta gizli önizlemenin Vanguard geçidi henüz hazır olmayabiliyor;
+			// sınırlı sayıda sessiz yeniden deneme ile avatar otomatik gelsin.
+			if (!accountInfo && accountRetryCount < ACCOUNT_RETRY_DELAYS.length) {
+				const delay = ACCOUNT_RETRY_DELAYS[accountRetryCount++];
+				if (accountRetryTimer) clearTimeout(accountRetryTimer);
+				accountRetryTimer = setTimeout(() => {
+					accountRetryTimer = null;
+					void refreshAccountInfo(true);
+				}, delay);
+			}
+		} finally {
+			accountLoading = false;
+		}
+	}
+
+	async function handleHeaderLogout() {
+		if (accountLoggingOut) return;
+		accountLoggingOut = true;
+		try {
+			await accountLogout();
+			accountMenuOpen = false;
+			await onLoggedOut();
+		} catch (e) {
+			error = String(e);
+		} finally {
+			accountLoggingOut = false;
+		}
+	}
+
+	$: if (loggedIn && !accountInfo && !accountLoading && accountRetryCount === 0 && !accountRetryTimer) {
+		void refreshAccountInfo(true);
+	}
+	$: if (!loggedIn && (accountInfo || accountError || accountRetryTimer || accountRetryCount > 0)) {
+		clearAccountState();
+	}
 	/**
 	 * O an devam eden bir oturum yoklaması var mı?
 	 *
@@ -2600,7 +3285,11 @@
 		updateDialogOpen ||
 		loginDialogOpen ||
 		starterOpen ||
-		githubImportOpen;
+		githubImportOpen ||
+		packageImportOpen ||
+		exportOpen ||
+		auditOpen ||
+		accountMenuOpen;
 	$: syncPreviewVisibility(view, modalOpen);
 
 	/**
@@ -2778,6 +3467,8 @@
 	});
 </script>
 
+<svelte:window on:keydown={onGlobalKeydown} on:pointerup={sealHistoryCoalesce} />
+
 <div class="app">
 	{#if winterSeason}
 		<Snowfall intensity={snowIntensity} ambient={snowAmbient} />
@@ -2803,7 +3494,19 @@
 			</TextBlock>
 		</div>
 	{/if}
-	<TitleBar title={titleContext} onBack={view === "editor" ? backToHome : null} />
+	<TitleBar
+		onBack={view === "editor" ? backToHome : null}
+		{loggedIn}
+		account={accountInfo}
+		{accountLoading}
+		{accountError}
+		loggingOut={accountLoggingOut}
+		onLogin={openLoginDialog}
+		onOpenAccount={openAccountSettings}
+		onRefreshAccount={() => refreshAccountInfo(false)}
+		onLogout={handleHeaderLogout}
+		bind:menuOpen={accountMenuOpen}
+	/>
 
 	<div class="body">
 		<NavRail
@@ -2811,6 +3514,9 @@
 			aboutOpen={aboutDialogOpen}
 			onNavigate={navigate}
 			onOpenAbout={() => (aboutDialogOpen = true)}
+			onImportGithub={() => runWithUnsavedGuard(() => (githubImportOpen = true))}
+			onOpenCss={() => runWithUnsavedGuard(openFileFromHome)}
+			onImportPackage={() => runWithUnsavedGuard(() => (packageImportOpen = true))}
 		/>
 
 		<div class="view">
@@ -2819,16 +3525,12 @@
 				{projects}
 				onOpen={openProject}
 				onCreate={createProject}
-				onOpenFile={openFileFromHome}
-				onImport={handleImport}
+				onExportPackage={handleExportPackage}
 				onRename={handleRename}
 				onDelete={handleDelete}
 				onSetCover={handleSetCover}
 				onRemoveCover={handleRemoveCover}
 				onExportCss={handleExportCss}
-				onLogin={openLoginDialog}
-				{loggedIn}
-				onOpenAccount={openAccountSettings}
 			/>
 		{:else if view === "settings"}
 			<AppSettings
@@ -2893,6 +3595,33 @@
 					</div>
 
 					<div class="head-actions">
+						<Tooltip
+							text={historyState.undoLabel
+								? `Geri al: ${historyState.undoLabel}`
+								: "Geri al (Ctrl+Z)"}
+						>
+							<IconButton
+								aria-label="Geri al"
+								disabled={!historyState.canUndo}
+								on:click={() => doUndo()}
+							>
+								<Icon name="undo" size={16} />
+							</IconButton>
+						</Tooltip>
+						<Tooltip
+							text={historyState.redoLabel
+								? `Yinele: ${historyState.redoLabel}`
+								: "Yinele (Ctrl+Shift+Z)"}
+						>
+							<IconButton
+								aria-label="Yinele"
+								disabled={!historyState.canRedo}
+								on:click={() => doRedo()}
+							>
+								<Icon name="redo" size={16} />
+							</IconButton>
+						</Tooltip>
+
 						<Button
 							variant={dirty || !projectId ? "accent" : "standard"}
 							on:click={saveCurrentProject}
@@ -2900,7 +3629,7 @@
 							<Icon name="save" size={14} /><span class="gap">Kaydet</span>
 						</Button>
 
-						<MenuFlyout placement="bottom" alignment="end">
+						<MenuFlyout placement="bottom" alignment="end" closeOnSelect>
 							<Tooltip text="Diğer proje işlemleri">
 								<IconButton aria-label="Diğer proje işlemleri">
 									<Icon name="more" size={16} />
@@ -2912,6 +3641,16 @@
 								</MenuFlyoutItem>
 								<MenuFlyoutItem on:click={saveCssExport}>
 									CSS olarak kaydet…
+								</MenuFlyoutItem>
+								<MenuFlyoutDivider />
+								<MenuFlyoutItem on:click={openExportDialog}>
+									Tema paketi olarak dışa aktar…
+								</MenuFlyoutItem>
+								<MenuFlyoutItem on:click={() => (packageImportOpen = true)}>
+									Tema paketi içe aktar…
+								</MenuFlyoutItem>
+								<MenuFlyoutItem on:click={() => (auditOpen = true)}>
+									Erişilebilirlik ve CSS denetimi…
 								</MenuFlyoutItem>
 								<MenuFlyoutDivider />
 								<MenuFlyoutItem on:click={() => navigate("home")}>
@@ -3381,7 +4120,7 @@
 							<Button on:click={openExternal}>
 								<Icon name="open" size={14} /><span class="gap">Dosya aç…</span>
 							</Button>
-							<MenuFlyout placement="bottom" alignment="end">
+							<MenuFlyout placement="bottom" alignment="end" closeOnSelect>
 								<Tooltip text="Dosya işlemleri">
 									<IconButton aria-label="Dosya işlemleri">
 										<Icon name="more" size={16} />
@@ -3568,6 +4307,9 @@
 			<Button on:click={startFromFile}>
 				<Icon name="open" size={16} /><span class="gap">CSS dosyası aç…</span>
 			</Button>
+			<Button on:click={startFromPackage}>
+				<Icon name="box" size={16} /><span class="gap">Tema paketi içe aktar…</span>
+			</Button>
 
 			{#if projects.length}
 				<Button on:click={() => (pickingExisting = true)}>
@@ -3608,6 +4350,27 @@
 </ContentDialog>
 
 <GithubImportDialog bind:open={githubImportOpen} onImport={handleImport} />
+
+<ThemeExportDialog
+	bind:open={exportOpen}
+	name={exportName}
+	doc={exportDoc}
+	ui={exportUi}
+	css={exportCss}
+	cover={exportCover}
+	source={exportSource}
+	createdAt={exportCreatedAt}
+	updatedAt={exportUpdatedAt}
+/>
+
+<ThemeImportDialog bind:open={packageImportOpen} onImport={handleImportPackage} />
+
+<ThemeAuditDialog
+	bind:open={auditOpen}
+	tokens={auditTokens}
+	cssText={cssText}
+	onApplyFix={applyAuditFix}
+/>
 
 <ContentDialog bind:open={namingOpen} title="Projeyi kaydet" size="standard">
 	<!-- svelte-ignore a11y-label-has-associated-control -->

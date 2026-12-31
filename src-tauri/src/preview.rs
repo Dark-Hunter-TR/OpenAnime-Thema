@@ -45,7 +45,7 @@ const INIT_JS: &str = include_str!("preview_init.js");
 ///
 /// `None` iken hiçbir script enjekte edilmez. Sayfa geçişlerinde betiğin
 /// kaybolmaması için `on_page_load` bu state'ten yeniden uygular. Betiğin
-/// kendisi `preview_init.js` içinde değil, `src/lib/liquidGlass.ts`
+/// kendisi `preview_init.js` içinde değil, `src/lib/theme/liquidGlass.ts`
 /// tarafından üretilir; böylece önizleme ile dışa aktarılan betik birebir aynı
 /// motoru kullanır.
 #[derive(Default)]

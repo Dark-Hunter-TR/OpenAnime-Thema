@@ -148,7 +148,7 @@ fn get_theme(state: State<ThemeState>) -> Result<ThemeDoc, String> {
 
 /// Liquid Glass kırılma betiğini kaydeder ve önizlemeye uygular.
 ///
-/// Betik `src/lib/liquidGlass.ts` tarafından üretilir; gerçek kırılma
+/// Betik `src/lib/theme/liquidGlass.ts` tarafından üretilir; gerçek kırılma
 /// (`backdrop-filter: url(#...)`) için Chromium'un SVG displacement filtresini
 /// kurar. Sayfa yenilendiğinde `preview::create` içindeki `on_page_load`
 /// state'teki son betiği yeniden uygular.
@@ -898,7 +898,7 @@ async fn fetch_account_follows(
 /// bir CSS'i ilk kez içeri alır. İkisini ayırmak, kod editörünün senkron
 /// davranışını değiştirmeden içe aktarmayı eklememizi sağlıyor.
 ///
-/// `knownSelectors` frontend'den geliyor (`$lib/advanced.ts`) — selector
+/// `knownSelectors` frontend'den geliyor (`$lib/theme/advanced.ts`) — selector
 /// haritasının tek doğruluk kaynağı orada kalsın diye.
 #[tauri::command]
 fn import_css_text(

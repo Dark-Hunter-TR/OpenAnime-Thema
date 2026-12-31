@@ -78,7 +78,7 @@ Sitenin CSS yapısında yaygın kullanılan resmi Fluent UI token'ları:
 
 ### Logo ve Site Adı Değişimi
 
-Orijinal logo ve metin BAĞIMSIZ olarak gizlenip `::before` ve `::after` sözde elemanları üzerinden özelleştirilir (bkz. `src/lib/advanced.ts`, `src/lib/advancedBuild.ts`):
+Orijinal logo ve metin BAĞIMSIZ olarak gizlenip `::before` ve `::after` sözde elemanları üzerinden özelleştirilir (bkz. `src/lib/theme/advanced.ts`, `src/lib/theme/advancedBuild.ts`):
 
 ```css
 .topbar a.logo img, .topbar a.logo svg,

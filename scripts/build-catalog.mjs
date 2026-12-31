@@ -9,7 +9,7 @@
 // Böylece kütüphane ya da site güncellendiğinde katalog `bun run catalog` ile
 // kendiliğinden tazelenir.
 //
-// Çıktı: src/lib/catalog.generated.ts
+// Çıktı: src/lib/theme/catalog.generated.ts
 
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
@@ -180,10 +180,10 @@ export const SITE_IDS: string[] = ${JSON.stringify(siteIds, null, "\t")};
 export const SITE_VARS: string[] = ${JSON.stringify(siteVars, null, "\t")};
 `;
 
-mkdirSync(resolve(ROOT, "src/lib"), { recursive: true });
-writeFileSync(resolve(ROOT, "src/lib/catalog.generated.ts"), out, "utf8");
+mkdirSync(resolve(ROOT, "src/lib/theme"), { recursive: true });
+writeFileSync(resolve(ROOT, "src/lib/theme/catalog.generated.ts"), out, "utf8");
 
 console.log(
-	`✔ src/lib/catalog.generated.ts yazıldı — ` +
+	`✔ src/lib/theme/catalog.generated.ts yazıldı — ` +
 		`${tokenList.length} token, ${siteClasses.length} class, ${siteIds.length} id, ${siteVars.length} site değişkeni`
 );

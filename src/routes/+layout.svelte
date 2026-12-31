@@ -323,7 +323,7 @@
 	   ortadan kaldırmıyor, sonucu perdeliyordu — üstelik taşmayı da
 	   çözmüyorlardı.
 
-	   Gerçek sebep CSS'te değil, `$lib/unclip.ts`'teydi: liste kırpılmasın
+	   Gerçek sebep CSS'te değil, `$lib/services/unclip.ts`'teydi: liste kırpılmasın
 	   diye `document.body`ye taşınıyor, ama ComboBox kendi `style`
 	   attribute'unu (`--fds-menu-offset`) yeniden yazınca oraya konan
 	   konumlandırma siliniyor ve liste `position: absolute` olarak GÖRÜNÜM

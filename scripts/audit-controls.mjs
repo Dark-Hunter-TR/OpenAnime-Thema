@@ -21,11 +21,11 @@ import { fileURLToPath } from "node:url";
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
 const { buildAdvImports, buildAdvRules, buildAdvTokens, defaultAdv, enableEverySection } =
-	await import(resolve(root, "src/lib/advancedBuild.ts"));
-const { SURFACE_OWNED_TOKENS } = await import(resolve(root, "src/lib/advancedBuild.ts"));
-const { CARD_TOKENS, TEXT_TOKENS } = await import(resolve(root, "src/lib/advanced.ts"));
+	await import(resolve(root, "src/lib/theme/advancedBuild.ts"));
+const { SURFACE_OWNED_TOKENS } = await import(resolve(root, "src/lib/theme/advancedBuild.ts"));
+const { CARD_TOKENS, TEXT_TOKENS } = await import(resolve(root, "src/lib/theme/advanced.ts"));
 const { LINK_TOKENS, SURFACE_TOKENS, SYSTEM_TOKENS } = await import(
-	resolve(root, "src/lib/customization.ts")
+	resolve(root, "src/lib/theme/customization.ts")
 );
 
 /**

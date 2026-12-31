@@ -132,7 +132,7 @@ fn themes() -> [(&'static str, &'static str); 3] {
 /// Uygulamanın kontrollere bağladığı seçicilerden, yukarıdaki temaların
 /// kullandıkları.
 ///
-/// Tam liste (`src/lib/advanced.ts` -> `KNOWN_SELECTORS`) yerine bu kısa küme
+/// Tam liste (`src/lib/theme/advanced.ts` -> `KNOWN_SELECTORS`) yerine bu kısa küme
 /// yeterli: amaç listenin tamamını değil, TÜKETME YOLUNU sınamak. Buradaki iki
 /// seçici de temalarda geçiyor, yani yol gerçekten çalıştırılıyor.
 fn known_selectors() -> Vec<String> {
@@ -558,7 +558,7 @@ fn media_query_values_do_not_become_global() {
 /// `.slider.orientation-horizontal` "Oynatıcı" bölümüne bağlı; kontroller
 /// gövdedeki beş bildirimden yalnızca birkaçını biliyor. Gövdeyi komple
 /// devralan eski yol, geri kalanını kullanıcı hiçbir şeye dokunmadan
-/// siliyordu. (Birleştirmenin kendisi ön yüzde: `src/lib/cssDecls.ts`.)
+/// siliyordu. (Birleştirmenin kendisi ön yüzde: `src/lib/theme/cssDecls.ts`.)
 #[test]
 fn known_selector_keeps_its_extra_declarations() {
     let parsed = parse(COMMENTED_THEME);
