@@ -97,3 +97,64 @@ test("yılbaşı teması tercihi saklanır, eski kayıtlarda otomatik başlar", 
 	store.set(KEY, JSON.stringify({ version: 2, appTheme: "dark" }));
 	expect(loadSettings().newYearTheme).toBe("auto");
 });
+
+test("canlı kar konumu varsayılan olarak yoktur ve gidiş-dönüşte korunur", () => {
+	expect(DEFAULT_SETTINGS.snowLocation).toBeNull();
+	expect(loadSettings().snowLocation).toBeNull();
+
+	const snowLocation = {
+		id: 745044,
+		name: "İstanbul",
+		latitude: 41.01384,
+		longitude: 28.94966,
+		countryCode: "TR",
+		country: "Türkiye Cumhuriyeti",
+		admin1: "İstanbul",
+		timezone: "Europe/Istanbul"
+	};
+	saveSettings({ ...DEFAULT_SETTINGS, snowLocation });
+	const loaded = loadSettings();
+	expect(loaded.version).toBe(2);
+	expect(loaded.snowLocation).toEqual(snowLocation);
+});
+
+test("eski v1/v2 kayıtlarında snowLocation yoksa null olur, bozuk değer ayıklanır", () => {
+	store.set(KEY, JSON.stringify({ version: 1, appTheme: "light" }));
+	expect(loadSettings().snowLocation).toBeNull();
+
+	// snowLocation eklenmeden önceki v2 kaydı diğer alanları korur.
+	store.set(KEY, JSON.stringify({ version: 2, appTheme: "dark", panelWidth: 500 }));
+	const legacy = loadSettings();
+	expect(legacy.appTheme).toBe("dark");
+	expect(legacy.panelWidth).toBe(500);
+	expect(legacy.snowLocation).toBeNull();
+
+	// Bozuk konum tüm ayarları düşürmez, yalnızca null'a döner.
+	store.set(
+		KEY,
+		JSON.stringify({
+			version: 2,
+			appTheme: "light",
+			snowLocation: { id: 1, name: "X", latitude: 120, longitude: 0, countryCode: "TR" }
+		})
+	);
+	const broken = loadSettings();
+	expect(broken.appTheme).toBe("light");
+	expect(broken.snowLocation).toBeNull();
+
+	// Kayıttaki küçük harfli ülke kodu normalize edilir.
+	store.set(
+		KEY,
+		JSON.stringify({
+			version: 2,
+			snowLocation: {
+				id: 323786,
+				name: "Ankara",
+				latitude: 39.91987,
+				longitude: 32.85427,
+				countryCode: "tr"
+			}
+		})
+	);
+	expect(loadSettings().snowLocation?.countryCode).toBe("TR");
+});

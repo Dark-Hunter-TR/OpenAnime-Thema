@@ -13,6 +13,7 @@
 import type { ThemeMode } from "$lib/theme";
 import type { UpdateChannel } from "$lib/updater";
 import type { NewYearThemeMode } from "$lib/newYear";
+import { parseSnowLocation, type SnowLocation } from "$lib/weather";
 
 const KEY = "oa-editor-settings";
 
@@ -45,6 +46,8 @@ export interface AppSettings {
 	 * 00.00, UTC+3) otomatik açılır. `on`/`off` pencereyi geçersiz kılar.
 	 */
 	newYearTheme: NewYearThemeMode;
+	/** Canlı kar yağışı için seçilen konum; `null` ortam karını korur. */
+	snowLocation: SnowLocation | null;
 	/**
 	 * Editör'e hızlı başlama açık mı?
 	 *
@@ -114,6 +117,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
 	version: 2,
 	appTheme: "system",
 	newYearTheme: "auto",
+	snowLocation: null,
 	editorQuickStart: false,
 	editorStartupAction: "ask",
 	defaultEditMode: "visual",
@@ -159,13 +163,15 @@ export function loadSettings(): AppSettings {
 		// silerdi.
 		if (parsed.version === 1) {
 			const { discordRpc: _legacy, ...rest } = parsed;
-			return { ...DEFAULT_SETTINGS, ...rest, version: 2 };
+			const merged = { ...DEFAULT_SETTINGS, ...rest, version: 2 as const };
+			return { ...merged, snowLocation: parseSnowLocation(merged.snowLocation) };
 		}
 
 		// Tanımadığımız sürüm: eksik alanla açılan bir editör, hiç ayar
 		// olmamasından daha kötü davranırdı.
 		if (parsed.version !== 2) return { ...DEFAULT_SETTINGS };
-		return { ...DEFAULT_SETTINGS, ...parsed, version: 2 };
+		const merged = { ...DEFAULT_SETTINGS, ...parsed, version: 2 as const };
+		return { ...merged, snowLocation: parseSnowLocation(merged.snowLocation) };
 	} catch {
 		return { ...DEFAULT_SETTINGS };
 	}

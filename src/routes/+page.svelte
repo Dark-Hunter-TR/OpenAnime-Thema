@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount, tick } from "svelte";
+	import { dev } from "$app/environment";
 	import {
 		Button,
 		ComboBox,
@@ -45,6 +46,15 @@
 	import { installEasterEgg } from "$lib/easterEgg";
 	import { applyNewYearTheme } from "$lib/newYear";
 	import Snowfall from "$lib/Snowfall.svelte";
+	import {
+		SNOW_MAX_FLAKES,
+		SnowWeatherPoller,
+		WINTER_SEASON_CHECK_MS,
+		initialSnowWeatherState,
+		isWinterSeason,
+		type SnowLocation,
+		type SnowWeatherState
+	} from "$lib/weather";
 	import type { NavId } from "$lib/nav";
 	import {
 		DEFAULT_SETTINGS,
@@ -316,6 +326,26 @@
 	 * her zaman var; sunucuda çalışan bir kod yolu yok.
 	 */
 	let settings: AppSettingsState = loadSettings();
+
+	// --- Canlı kar -----------------------------------------------------------
+	let winterSeason = isWinterSeason();
+	let newYearThemeActive = false;
+	let snowWeather: SnowWeatherState = initialSnowWeatherState(
+		winterSeason ? settings.snowLocation : null
+	);
+	let snowPoller: SnowWeatherPoller | null = null;
+	let devSnowManual = false;
+	let devSnowIntensity = 1;
+
+	$: snowFeatureActive = winterSeason && newYearThemeActive;
+	$: activeSnowLocation = snowFeatureActive ? settings.snowLocation : null;
+	$: if (snowPoller) snowPoller.setLocation(activeSnowLocation);
+	$: snowAmbient = devSnowManual ? false : settings.snowLocation === null;
+	$: snowIntensity = devSnowManual ? devSnowIntensity : (snowWeather.intensity ?? 0);
+
+	function handleSnowLocationChange(location: SnowLocation | null) {
+		settings = { ...settings, snowLocation: location };
+	}
 
 	// Sol panelin genişliği — ayraçtan sürüklenip `settings.panelWidth`e
 	// yazılıyor. Önizleme webview'i BAŞKA bir mekanizmadan (previewSlot'u
@@ -2631,7 +2661,7 @@
 		applyAppTheme(settings.appTheme);
 	}
 	$: if (settings?.newYearTheme) {
-		applyNewYearTheme(settings.newYearTheme);
+		newYearThemeActive = applyNewYearTheme(settings.newYearTheme);
 	}
 
 	// --- Discord Rich Presence ---------------------------------------------
@@ -2724,10 +2754,22 @@
 			if (view === "editor" || !liveSite) refreshLiveTheme();
 		}, 2000);
 
+		snowPoller = new SnowWeatherPoller((state) => {
+			snowWeather = state;
+		});
+		snowPoller.setLocation(activeSnowLocation);
+		const seasonTimer = setInterval(() => {
+			const next = isWinterSeason();
+			if (next !== winterSeason) winterSeason = next;
+		}, WINTER_SEASON_CHECK_MS);
+
 		return () => {
 			slotObserver?.disconnect();
 			if (loginTimer) clearInterval(loginTimer);
 			if (livePollTimer) clearInterval(livePollTimer);
+			clearInterval(seasonTimer);
+			snowPoller?.destroy();
+			snowPoller = null;
 			window.removeEventListener("resize", syncBounds);
 			window.removeEventListener("unhandledrejection", onRejection);
 			window.removeEventListener("error", onWindowError);
@@ -2737,7 +2779,30 @@
 </script>
 
 <div class="app">
-	<Snowfall />
+	{#if winterSeason}
+		<Snowfall intensity={snowIntensity} ambient={snowAmbient} />
+	{/if}
+	{#if dev && snowFeatureActive}
+		<div class="dev-snow-panel">
+			<TextBlock variant="bodyStrong">Kar yoğunluğu (geliştirme)</TextBlock>
+			<!-- svelte-ignore a11y-label-has-associated-control -->
+			<label class="dev-snow-toggle">
+				<input type="checkbox" bind:checked={devSnowManual} />
+				<span>Elle ayarla (ortam karını kapatır)</span>
+			</label>
+			<Slider
+				bind:value={devSnowIntensity}
+				min={0}
+				max={1}
+				step={0.01}
+				tooltip={false}
+				disabled={!devSnowManual}
+			/>
+			<TextBlock variant="caption" class="text-secondary">
+				%{Math.round(devSnowIntensity * 100)} · {Math.round(devSnowIntensity * SNOW_MAX_FLAKES)} / {SNOW_MAX_FLAKES} tanecik
+			</TextBlock>
+		</div>
+	{/if}
 	<TitleBar title={titleContext} onBack={view === "editor" ? backToHome : null} />
 
 	<div class="body">
@@ -2787,6 +2852,9 @@
 				{updateCheckError}
 				{updateChannelLabel}
 				{onChannelChange}
+				{snowWeather}
+				{snowFeatureActive}
+				onSnowLocationChange={handleSnowLocationChange}
 			/>
 		{:else}
 			<!-- Editör: sol panel başlık + sekmeler sabit, içerik kendi içinde kayar. -->
@@ -3651,6 +3719,33 @@
 		flex-direction: column;
 		height: 100vh;
 		overflow: hidden;
+	}
+
+	.dev-snow-panel {
+		position: fixed;
+		right: 16px;
+		bottom: 16px;
+		z-index: 60;
+		width: 240px;
+		box-sizing: border-box;
+		display: flex;
+		flex-direction: column;
+		gap: 6px;
+		padding: 10px 12px;
+		border: 1px solid var(--fds-surface-stroke-default);
+		border-radius: var(--fds-overlay-corner-radius, 8px);
+		background-color: var(--fds-solid-background-secondary);
+		box-shadow: var(--fds-flyout-shadow);
+	}
+
+	.dev-snow-toggle {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		font-family: var(--fds-font-family-text);
+		font-size: var(--fds-body-font-size);
+		color: var(--fds-text-primary);
+		cursor: pointer;
 	}
 
 	.body {

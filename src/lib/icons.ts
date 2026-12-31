@@ -62,6 +62,7 @@ import drop from "@fluentui/svg-icons/icons/drop_24_regular.svg?raw";
 
 import weatherSunny from "@fluentui/svg-icons/icons/weather_sunny_24_regular.svg?raw";
 import weatherMoon from "@fluentui/svg-icons/icons/weather_moon_24_regular.svg?raw";
+import weatherSnowflake from "@fluentui/svg-icons/icons/weather_snowflake_24_regular.svg?raw";
 import settingsSystem from "@fluentui/svg-icons/icons/system_24_regular.svg?raw";
 
 // Sıfırlama: bölüm başlıklarındaki tekil sıfırlama ile "tümünü sıfırla"
@@ -173,6 +174,7 @@ export const ICONS = {
 	drop,
 	weatherSunny,
 	weatherMoon,
+	weatherSnowflake,
 	settingsSystem,
 	resetAll,
 	mobile,

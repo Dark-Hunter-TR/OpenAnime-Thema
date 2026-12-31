@@ -94,6 +94,8 @@ interface Tracked {
 	wrapperObserver?: MutationObserver;
 	/** Kütüphane listenin stilini tazeleyince yeniden sığdırmayı tetikler. */
 	styleObserver?: MutationObserver;
+	/** ComboBox kökünün `contains` yamasını geri alır. */
+	restoreContains?: () => void;
 }
 
 export function unclip(host: HTMLElement) {
@@ -116,6 +118,10 @@ export function unclip(host: HTMLElement) {
 		if (node.matches(COMBO_SELECTOR)) {
 			const wrapper = document.createElement("div");
 			wrapper.style.position = "fixed";
+			// Sarmalayıcı kendi yığın bağlamını kurar; z-index vermezsek
+			// listenin 100'ü sarmalayıcının içinde kalır ve ör. geliştirme
+			// paneli (60) menünün üstüne biner.
+			wrapper.style.zIndex = "10000";
 
 			const entry: Tracked = {
 				node,
@@ -128,6 +134,19 @@ export function unclip(host: HTMLElement) {
 
 			document.body.appendChild(wrapper);
 			wrapper.appendChild(node);
+
+			// ComboBox dışarı tıklamayı `combo.contains(event.target)` ile
+			// anlıyor. Liste gövdeye taşındığı için bu kontrol artık yanlış
+			// sonuç verir ve seçeneğe basılan mousedown menüyü click'ten önce
+			// kapatırdı; taşınan listeyi kökün içi sayıyoruz.
+			const originalContains = reference.contains;
+			const hadOwnContains = Object.prototype.hasOwnProperty.call(reference, "contains");
+			reference.contains = (other: Node | null) =>
+				wrapper.contains(other) || originalContains.call(reference, other);
+			entry.restoreContains = () => {
+				if (hadOwnContains) reference.contains = originalContains;
+				else delete (reference as Partial<HTMLElement>).contains;
+			};
 
 			// Kapanışı sarmalayıcıdan izliyoruz: liste artık `document.body`nin
 			// DOĞRUDAN çocuğu değil, dolayısıyla aşağıdaki gövde gözlemcisi onu
@@ -183,6 +202,7 @@ export function unclip(host: HTMLElement) {
 			// Katmanın kendi stiline hiç yazmadık; geri yüklenecek bir şey yok.
 			entry.wrapperObserver?.disconnect();
 			entry.styleObserver?.disconnect();
+			entry.restoreContains?.();
 			entry.wrapper.remove();
 			return;
 		}

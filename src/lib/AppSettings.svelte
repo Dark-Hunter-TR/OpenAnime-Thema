@@ -53,10 +53,12 @@
 
 	import AccountCard from "$lib/AccountCard.svelte";
 	import Icon from "$lib/Icon.svelte";
+	import SnowLocationSettings from "$lib/SnowLocationSettings.svelte";
 	import StatusBar from "$lib/StatusBar.svelte";
 	import { ROUTES, VIEWPORTS } from "$lib/routes";
 	import type { AppSettings } from "$lib/settings";
 	import { runUninstaller, uninstallerAvailable } from "$lib/uninstall";
+	import type { SnowLocation, SnowWeatherState } from "$lib/weather";
 
 	export let settings: AppSettings;
 	export let projectCount = 0;
@@ -93,6 +95,12 @@
 	export let updateChannelLabel = "";
 	/** Kanal değiştiğinde: atlanan sürümü sıfırlayıp yeniden kontrol eder. */
 	export let onChannelChange: () => void;
+	/** Seçili konumun canlı hava durumu durumu. */
+	export let snowWeather: SnowWeatherState;
+	/** Kış mevsimi ve Yılbaşı teması etkinken canlı kar bölümü gösterilir. */
+	export let snowFeatureActive: boolean;
+	/** Canlı kar konumu değiştiğinde (şehir seçimi veya kaldırma). */
+	export let onSnowLocationChange: (location: SnowLocation | null) => void;
 
 	const dispatch = createEventDispatcher<{ change: AppSettings }>();
 
@@ -415,6 +423,14 @@
 					</div>
 				</svelte:fragment>
 			</Expander>
+
+			{#if snowFeatureActive}
+				<SnowLocationSettings
+					location={settings.snowLocation}
+					weather={snowWeather}
+					onChange={onSnowLocationChange}
+				/>
+			{/if}
 		</section>
 
 		<!-- --- Tema editörü ------------------------------------------------- -->
