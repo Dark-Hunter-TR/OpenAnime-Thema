@@ -1,0 +1,23 @@
+{
+  "version": "1.2.1-alpha.1",
+  "notes": "v1.2.1-alpha.1 sürümü",
+  "pub_date": "2026-12-31T00:53:54Z",
+  "platforms": {
+    "linux-x86_64": {
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUSjllYjVteGQxaUlZc1BhaHhZRlJ0WGFpYncrZ1JpSVlPRjkxOEpld0lmQ3laQ1dBcVR3TVZqU0ZMVUdsTEVMOXJJT3pGeVN5dDdPZXFzUGtnVWpxbDBoTTdodnFVcnc0PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4Njc4MzMxCWZpbGU6T3BlbkFuaW1lIFRoZW1lXzEuMi4xLWFscGhhLjFfYW1kNjQuQXBwSW1hZ2UKQWM3ZUhzMkFhb0xxdXpFcm5Ic3BiOU10N1ozVERUWmUrYVZwVjlGZkxJWVNyaEhLL0ovKzZENXhqYkR1OS9NUVJVTG5leXA1OGNoQVM5VzhPUzlmRHc9PQo=",
+      "url": "https://github.com/Dark-Hunter-TR/OpenAnime-Thema/releases/download/v1.2.1-alpha.1/OpenAnime.Theme_1.2.1-alpha.1_amd64.AppImage"
+    },
+    "darwin-aarch64": {
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUSjllYjVteGQxaU1oV0NUWjhhejVhTDV2RzNUdnJ4RTRmaW40MWdNRjVJTXlrNmJuTG9RQjZHN2h3cThSTG5ra2tQbC8wUUE1TFVlSk56TTlJS3dxWWY0ZWw3amxjU2c0PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4Njc4MjY1CWZpbGU6T3BlbkFuaW1lIFRoZW1lLmFwcC50YXIuZ3oKR0w3V29vM3BJWkhZbkVScm45WmtKVkROa04wNWdvU2N6S1NzelZ4cXdKbzNQWWQxZ0VvOEpwM25DdWMvQWNOcDExSFh1NHRWMGIzdCtBenRJZkRwQVE9PQo=",
+      "url": "https://github.com/Dark-Hunter-TR/OpenAnime-Thema/releases/download/v1.2.1-alpha.1/OpenAnime.Theme_1.2.1-alpha.1_universal.app.tar.gz"
+    },
+    "darwin-x86_64": {
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUSjllYjVteGQxaU1oV0NUWjhhejVhTDV2RzNUdnJ4RTRmaW40MWdNRjVJTXlrNmJuTG9RQjZHN2h3cThSTG5ra2tQbC8wUUE1TFVlSk56TTlJS3dxWWY0ZWw3amxjU2c0PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4Njc4MjY1CWZpbGU6T3BlbkFuaW1lIFRoZW1lLmFwcC50YXIuZ3oKR0w3V29vM3BJWkhZbkVScm45WmtKVkROa04wNWdvU2N6S1NzelZ4cXdKbzNQWWQxZ0VvOEpwM25DdWMvQWNOcDExSFh1NHRWMGIzdCtBenRJZkRwQVE9PQo=",
+      "url": "https://github.com/Dark-Hunter-TR/OpenAnime-Thema/releases/download/v1.2.1-alpha.1/OpenAnime.Theme_1.2.1-alpha.1_universal.app.tar.gz"
+    },
+    "windows-x86_64": {
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUSjllYjVteGQxaURCMDJvSHc1TVFBZTRHU1k2K2t1K1NkUWVKQ0dCRkVXc3ZJMTRUL0IxRlUrdXl2WWZ2QklORGNrVHJHOHRDOFIvejFrNWlLVlZWTGtTTzZBRm80R0FvPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4Njc4MzU1CWZpbGU6T3BlbkFuaW1lIFRoZW1lXzEuMi4xLWFscGhhLjFfeDY0LXNldHVwLmV4ZQppUlREa201djBuM053YUJGVG5sVWVBYUNoRzgxbmJtWU52MmVtcjByVEhlVzFtanZOTGF5QWJvRHhGaHpobFFrMlN3MU5DRTN3ZUxkcWxyY2gyNE5BUT09Cg==",
+      "url": "https://github.com/Dark-Hunter-TR/OpenAnime-Thema/releases/download/v1.2.1-alpha.1/OpenAnime.Theme_1.2.1-alpha.1_x64-setup.exe"
+    }
+  }
+}
